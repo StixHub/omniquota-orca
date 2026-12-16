@@ -1,6 +1,6 @@
 # OmniQuota for Orca
 
-![OmniQuota for Orca · See what’s left as you work](docs/assets/cover.png)
+![OmniQuota for Orca · See what’s left as you work](docs/assets/cover.gif)
 
 Check subscription limits in Orca’s right sidebar and status bar. Filter by provider, account or window, then hover over the status item to see when each value was measured. Your self-hosted OmniQuota server controls which details you can see.
 
