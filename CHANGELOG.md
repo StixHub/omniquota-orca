@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Click a percentage to open the OmniQuota sidebar. Switch between remaining and used quota or expand the details for reset times.
+- Place the status on the left or right, or hide it. Pick a preset, customize the fields or pin a window.
+- Combine limits in one readout or show up to four separate indicators.
+- Recognize Codex, Claude and Antigravity by their bundled icons. Only connected providers appear in the sidebar.
+
 ## 0.1.1 · 2026-12-16
 
 - Use only the pixel-art cover in the Orca catalog.

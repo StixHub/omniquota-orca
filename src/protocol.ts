@@ -3,6 +3,8 @@ import type { Settings } from './status'
 
 export type Snapshot = {
   revision: number
+  settingsToken?: number
+  settingsOpen?: boolean
   url: string
   settings: Settings
   state: 'setup' | 'loading' | 'ready' | 'denied' | 'error'

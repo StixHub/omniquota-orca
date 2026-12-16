@@ -2,10 +2,10 @@
   "manifestVersion": 2,
   "id": "omniquota",
   "name": "OmniQuota",
-  "version": "0.1.1",
-  "description": "Monitor subscription limits from your self-hosted OmniQuota server. Track reset times and get optional low-quota alerts.",
+  "version": "0.2.0",
+  "description": "Track quota and reset times for CLIProxyAPI accounts in your Orca status bar. Requires an OmniQuota server.",
   "engines": {
-    "orca": ">=1.4.248"
+    "orca": ">=1.4.300"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -23,8 +23,65 @@
     "statusBarItems": [
       {
         "id": "quota",
-        "text": "Quota —",
-        "icon": "gauge"
+        "alignment": "left",
+        "command": "show"
+      },
+      {
+        "id": "quota-2",
+        "alignment": "left",
+        "command": "show"
+      },
+      {
+        "id": "quota-3",
+        "alignment": "left",
+        "command": "show"
+      },
+      {
+        "id": "quota-4",
+        "alignment": "left",
+        "command": "show"
+      },
+      {
+        "id": "quota-5",
+        "alignment": "right",
+        "command": "show"
+      },
+      {
+        "id": "quota-6",
+        "alignment": "right",
+        "command": "show"
+      },
+      {
+        "id": "quota-7",
+        "alignment": "right",
+        "command": "show"
+      },
+      {
+        "id": "quota-8",
+        "alignment": "right",
+        "command": "show"
+      }
+    ],
+    "commands": [
+      {
+        "id": "show",
+        "title": "OmniQuota: Show Quotas"
+      },
+      {
+        "id": "refresh",
+        "title": "OmniQuota: Refresh"
+      },
+      {
+        "id": "toggle",
+        "title": "OmniQuota: Toggle Remaining / Used"
+      },
+      {
+        "id": "compact",
+        "title": "OmniQuota: Toggle Compact Mode"
+      },
+      {
+        "id": "settings",
+        "title": "OmniQuota: Open Settings"
       }
     ]
   },

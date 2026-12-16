@@ -15,14 +15,14 @@ See how much quota is left on the subscriptions behind CLIProxyAPI, right in Orc
 In **Settings → Plugins**, search for **OmniQuota** by **StixHub**. You can also install the tagged version directly with the Orca CLI.
 
 ```sh
-orca plugin install StixHub/omniquota-orca@v0.1.1
+orca plugin install StixHub/omniquota-orca@v0.2.0
 ```
 
 Review the publisher, commit and worker permissions before approving the installation.
 
 ### Install from a local folder
 
-Use **Orca Desktop 1.4.248 or later** with the Orca CLI on your path. Open a workspace. From the trusted plugin checkout containing [orca-plugin.json](orca-plugin.json), review the manifest and requested access.
+Use **Orca Desktop 1.4.300 or later** with the Orca CLI on your path. Open a workspace. From the trusted plugin checkout containing [orca-plugin.json](orca-plugin.json), review the manifest and requested access.
 
 ```sh
 orca plugin inspect .
@@ -45,13 +45,11 @@ If you run the proxy yourself, [connect OmniQuota to CLIProxyAPI](https://github
 Use HTTPS for remote connections. Only send a proxy client key to a server you trust with model access.
 Orca Secrets stores the URL and key together. Never enter a management key or a provider credential.
 
-## Two ways to read the same limits
+## One sidebar, several subscriptions
 
-| Compact · remaining | Detailed · used |
-| --- | --- |
-| ![Compact sidebar showing 80% and 20% left](docs/assets/compact.png) | ![Detailed sidebar showing 20% and 80% used with reset times](docs/assets/detailed.png) |
+![OmniQuota in light and dark themes with two Codex accounts, Claude and Antigravity](docs/assets/providers-example.png)
 
-Both screenshots show synthetic accounts in Orca Desktop. Switch between **Remaining** and **Used** without opening settings. **Details** adds measurement times and any account information shared by the server.
+The mockup shows sample accounts. Switch between **Remaining** and **Used** to see either side of the same quota. **Details** adds measurement times and any account information shared by the server.
 
 ## Reading the sidebar
 
@@ -59,10 +57,10 @@ Both screenshots show synthetic accounts in Orca Desktop. Switch between **Remai
 | --- | --- |
 | OmniQuota v1 | Bearer-authenticated `GET /v1/quota`. The plugin connects to one server at a time. |
 | CPAMP v1.14.12 via OmniQuota | Codex snapshots. The plugin does not query CPAMP directly. |
-| CLIProxyAPI via OmniQuota | Codex, Claude, Gemini and Antigravity where supported by the source and profile. |
+| CLIProxyAPI via OmniQuota | Codex, Claude and Antigravity. |
 | Aggregate profile | Mean, weighted mean, minimum or maximum per compatible window. Earliest reset may affect a single account. |
 | Anonymous, aliases or detailed profile | Individual readings with server-issued labels. Optional details appear only when disclosed. |
-| Status bar | Up to two matching values plus a count of additional rows. Hover for the breakdown. |
+| Status bar | Click a percentage to open the panel. Show the most constrained limit, a pinned window or up to four indicators on the left or right. [Customize the display](docs/usage.md#customize-the-status-bar). |
 
 **0% left** is exhausted. **N/A** means no usable measurement, including a known reset that has passed. A **stale** percentage is an older individual reading. Refreshing the panel asks the server for its latest snapshot. The upstream measurement may still be old.
 
@@ -89,6 +87,6 @@ From the **OmniQuota server** folder, run `docker compose -f compose.demo.yaml u
 
 ## Development
 
-With Node 24 or later, run `npm test` for the portable synthetic tests used on Linux, macOS and Windows. With the Orca CLI available, `npm run verify` also generates local SDK declarations, type-checks the code and runs Orca’s validation, mock-host tests, panel check and inspection. Run these commands only on code you trust.
+With Node 24 or later, run `npm test` for the portable synthetic tests used on Linux, macOS and Windows. With the Orca CLI available, run `npm ci` first. `npm run verify` also generates local SDK declarations, type-checks the code and runs Orca’s validation, mock-host tests, panel check and inspection. Run these commands only on code you trust.
 
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

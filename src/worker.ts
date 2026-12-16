@@ -1,6 +1,7 @@
+import { showPanel } from './desktop'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { type QuotaResponse, fetchQuota, normalizeUrl, QuotaError } from './client'
-import { alerts, defaults, formatStatus, reconcile, type Settings, type StatusItem } from './status'
+import { alerts, defaults, indicators, reconcile, type Settings, type StatusItem } from './status'
 import type { Snapshot } from './protocol'
 
 const secret = 'connection'
@@ -107,23 +108,24 @@ export default async function activate(orca: OrcaWorkerApi) {
     statusWrites = statusWrites
       .then(async () => {
         if (current !== snapshot || stopped) return
-        const status: StatusItem = current.data
-          ? formatStatus(current.data, current.settings)
-          : {
-              text:
-                current.state === 'setup'
-                  ? 'Connect quota'
-                  : current.state === 'loading'
-                    ? 'Quota …'
-                    : 'Quota N/A',
+        const items: StatusItem[] = current.data
+          ? indicators(current.data, current.settings)
+          : [{
+              text: current.state === 'setup' ? 'Connect quota' :
+                current.state === 'loading' ? 'Quota …' : 'Quota N/A',
               tooltip: current.message,
               tone: current.state === 'denied' || current.state === 'error' ? 'warning' : 'neutral',
-            }
-        await orca.host.call('statusBar.update', {
-          id: 'quota',
-          ...status,
-          tooltip: status.tooltip.slice(0, 900) + '\nOpen OmniQuota in the right sidebar.',
-        })
+            }]
+        await Promise.all(Array.from({ length: 8 }, (_, index) => {
+          const position = current.settings.position
+          const slot = index - (position === 'right' ? 4 : 0)
+          const item = position !== 'hidden' && slot >= 0 && slot < 4 ? items[slot] : undefined
+          const id = index ? 'quota-' + (index + 1) : 'quota'
+          return orca.host.call('statusBar.update', item ? {
+            id, ...item, visible: true,
+            tooltip: item.tooltip.replace(/\n/g, ' · ').slice(0, 230).replace(/[\uD800-\uDBFF]$/, '') + ' · Click to view details',
+          } : { id, visible: false, text: '', tooltip: '' })
+        }))
       })
       .catch(() => {
         /* Desktop status bar may be unavailable. */
@@ -175,7 +177,7 @@ export default async function activate(orca: OrcaWorkerApi) {
             : request.signal.aborted
               ? 'Request timed out. Retrying in one minute.'
               : 'Check the server address and API response. Retrying in one minute.'
-        publish({ data: null, settings: defaults, state: 'error', message })
+        publish({ data: null, state: 'error', message })
       }
     } finally {
       clearTimeout(timeout)
@@ -234,11 +236,30 @@ export default async function activate(orca: OrcaWorkerApi) {
         record.preferences.low.every((id: unknown) => typeof id === 'string')
       )
         saved = record.preferences
+        if (saved?.settings?.position === 'right' || saved?.settings?.position === 'hidden')
+          snapshot.settings = { ...defaults, position: saved.settings.position }
     }
   } catch {
     snapshot.message = 'Could not read Orca Secrets'
   }
 
+  async function reveal(settingsOpen: boolean) {
+    publish({ settingsOpen, settingsToken: (snapshot.settingsToken ?? 0) + 1 })
+    try {
+      await showPanel()
+    } catch {
+      return 'Open OmniQuota from the right sidebar. The Orca CLI is unavailable.'
+    }
+  }
+  function toggle(field: 'used' | 'details') {
+    if (!snapshot.data) return reveal(false)
+    apply(snapshot.data, { ...snapshot.settings, [field]: !snapshot.settings[field] })
+  }
+  orca.commands.register('show', () => reveal(false))
+  orca.commands.register('settings', () => reveal(true))
+  orca.commands.register('refresh', async () => { if (!key) return reveal(false); await refresh() })
+  orca.commands.register('toggle', () => toggle('used'))
+  orca.commands.register('compact', () => toggle('details'))
   orca.panels.handle('quota.get', () => snapshot)
   orca.panels.handle('quota.connect', ({ url, key }) => {
     try {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { defaults, formatStatus } from '../src/status.ts'
+import { windowTitle, indicators, preset, defaults, formatStatus, formatStatuses, pinId, methodTitle } from '../src/status.ts'
 import { parseQuota } from '../src/client.ts'
 
 test('multiple windows, used percentage and reset boundary', () => {
@@ -19,9 +19,9 @@ test('multiple windows, used percentage and reset boundary', () => {
       reset_at: new Date(now + 1000).toISOString(),
     })),
   })
-  assert.equal(formatStatus(data, defaults, now).text, '80% · 20% left +1')
-  assert.equal(formatStatus(data, { ...defaults, used: true }, now).text, '20% · 80% used +1')
-  assert.equal(formatStatus(data, defaults, now + 1000).text, 'N/A · N/A left +1')
+  assert.equal(formatStatus(data, defaults, now).text, '0% 1m')
+  assert.equal(formatStatus(data, { ...defaults, used: true }, now).text, '100% 1m')
+  assert.equal(formatStatus(data, defaults, now + 1000).text, 'N/A')
 })
 
 import { alerts, reading, reconcile, providerTitle, windowId } from '../src/status.ts'
@@ -49,7 +49,8 @@ test('mode allowlists and aggregate method labels', () => {
     max: 'Maximum',
   })) {
     const data = snapshot('aggregate', { ...sample, method })
-    assert.equal(formatStatus(data, defaults).text, title + ' 0% left')
+    assert.equal(formatStatus(data, defaults).text, '0%')
+    assert.equal(methodTitle(data.items[0]), title)
     assert.equal(reading({ ...data.items[0], state: 'stale' }, false, 0).value, null)
     for (const field of ['label', 'plan', 'status', 'email', 'name'])
       assert.ok(!(field in data.items[0]))
@@ -62,8 +63,8 @@ test('mode allowlists and aggregate method labels', () => {
       assert.equal(item[field], mode === 'detailed' ? sample[field] : undefined)
   }
   assert.deepEqual(
-    ['codex', 'claude', 'gemini', 'antigravity', 'new-provider'].map(providerTitle),
-    ['Codex', 'Claude', 'Gemini', 'Antigravity', 'new-provider'],
+    ['codex', 'claude', 'antigravity', 'new-provider'].map(providerTitle),
+    ['Codex', 'Claude', 'Antigravity', 'new-provider'],
   )
 })
 
@@ -98,11 +99,12 @@ test('fresh alerts use remaining quota, respect scope and rearm after recovery',
 
 test('used extrema invert the remaining ranking and filtered rows stay quiet', () => {
   for (const [method, expected] of [
-    ['min', 'Maximum 100% used'],
-    ['max', 'Minimum 100% used'],
+    ['min', 'Maximum used'],
+    ['max', 'Minimum used'],
   ]) {
     const data = snapshot('aggregate', { ...sample, method })
-    assert.equal(formatStatus(data, { ...defaults, used: true }).text, expected)
+    assert.equal(formatStatus(data, { ...defaults, used: true }).text, '100%')
+    assert.equal(methodTitle(data.items[0], true), expected)
   }
   const both = parseQuota({
     version: 1,
@@ -147,4 +149,108 @@ test('a missing window or unknown placeholder does not rearm a delivered alert',
   const hidden = alerts(gap, s, timed.ids, now + 60000)
   assert.equal(alerts(low, s, hidden.ids, now + 120000).count, 0)
   assert.equal(alerts(low, s, hidden.ids, now + 600000).count, 1)
+})
+
+test('native styles, reset countdown and bounded measurement tooltip', () => {
+  const now = Date.parse(sample.observed_at)
+  const data = snapshot('aliases', {
+    ...sample, remaining_percent: 65, label: 'Long'.repeat(100),
+    reset_at: new Date(now + 138 * 3600000).toISOString(),
+  })
+  const status = (patch) => formatStatus(data, { ...defaults, ...patch }, now)
+  const compact = status()
+  assert.equal(compact.text, '65% 5d 18h')
+  assert.equal(compact.tone, 'success')
+  assert.equal(status({ style: 'minimal' }).text, '65%')
+  assert.equal(status({ countdown: false, used: true }).text, '35%')
+  assert.equal(status({ style: 'detailed' }).text, 'Claude Sonnet · 5h 65% 5d 18h')
+  assert.ok(compact.tooltip.length <= 256)
+  assert.match(compact.tooltip, /35% used · 65% remaining/)
+  assert.match(compact.tooltip, /Reset .*\nfresh · Measured /)
+  assert.doesNotMatch(compact.tooltip, /member@example/)
+})
+
+test('automatic selection favors fresh quota, pinned respects filters and expiry', () => {
+  const now = Date.parse(sample.observed_at)
+  const data = parseQuota({ version: 1, mode: 'aliases', items: [
+    { ...sample, state: 'stale' },
+    { ...sample, label: 'Gone', reset_at: sample.observed_at },
+    { ...sample, label: 'Other', remaining_percent: 60 },
+    { ...sample, label: 'Low', remaining_percent: 20 },
+  ] })
+  const status = (patch) => formatStatus(data, { ...defaults, ...patch }, now)
+  assert.equal(status().text, '20%')
+  assert.equal(status().tone, 'warning')
+  assert.equal(status({ used: true }).text, '80%')
+  const pinned = { selection: 'pinned', pin: pinId(data.items[2]) }
+  assert.equal(status(pinned).text, '60%')
+  assert.equal(status({ ...pinned, account: 'Low' }).text, '20%')
+  assert.equal(status({ account: 'Studio' }).text, '0% stale')
+  const expired = status({ ...pinned, pin: pinId(data.items[1]) })
+  assert.equal(expired.text, 'N/A')
+  assert.equal(expired.tone, 'neutral')
+  assert.match(expired.tooltip, /Awaiting measurement/)
+  assert.equal(status({ provider: 'missing' }).text, 'Quota N/A')
+  assert.equal(reading({ ...sample, remaining_percent: 10 }, false, now).tone, 'danger')
+})
+
+test('all returns at most four separate statuses in server order', () => {
+  const data = parseQuota({ version: 1, mode: 'aliases', items:
+    Array.from({ length: 10 }, (_, i) => ({ ...sample, label: String(i), remaining_percent: 90 - i })),
+  })
+  const settings = { ...defaults, selection: 'all' }
+  const statuses = formatStatuses(data, settings)
+  assert.equal(statuses.length, 4)
+  assert.deepEqual(formatStatus(data, settings), statuses[0])
+  assert.equal(statuses[0].text, '90%')
+  assert.equal(statuses[3].text, '87%')
+  assert.equal(formatStatus(data, defaults).text, '81%')
+})
+
+test('legacy settings migrate and unavailable pins fall back to auto', () => {
+  const data = snapshot('aliases', sample)
+  assert.deepEqual(reconcile(data, null), defaults)
+  const legacy = reconcile(data, { details: true, warning: 25, critical: 10 })
+  assert.equal(legacy.style, 'detailed')
+  assert.equal(legacy.warning, 25)
+  const settings = { ...defaults, selection: 'pinned', pin: pinId(sample), countdown: false }
+  assert.deepEqual(reconcile(data, settings), settings)
+  assert.deepEqual(reconcile(data, { style: 'invalid', selection: 'pinned', pin: 'missing' }), defaults)
+  assert.equal(pinId({ ...sample, remaining_percent: 50 }), settings.pin)
+  assert.notEqual(pinId({ ...sample, scope: 'opus' }), settings.pin)
+})
+
+test('presets, custom indicator fields, color modes and missing resets', () => {
+  const now = Date.UTC(2026, 0)
+  const data = {items: [{provider: 'codex', scope:'main', window_seconds:604800, state:'fresh',
+    remaining_percent:56, reset_at:new Date(now + 27*3600000).toISOString()}]}
+  const item = (style, patch={}) => indicators(data, {...defaults,...preset(style),...patch}, now)[0]
+  assert.equal(item('minimal').text,'◴ 56%')
+  assert.equal(item('compact').text,'◴ 56% 1d 3h')
+  assert.equal(item('extended',{icon:false}).text,'Codex 56% 1d 3h')
+  assert.equal(item('provider').text,'◴ Codex 56%')
+  assert.equal(item('visual').text,'◴ ▰▰▰▱▱ 56%')
+  assert.equal(item('countdown').text,'◴ 1d 3h')
+  assert.equal(item('detailed').text,'◴ Codex Weekly 56% 1d 3h')
+  const custom = reconcile(data,{style:'custom', icon:false, position:'right', showLimit:true, countdown:false})
+  assert.equal(indicators(data,custom,now)[0].text,'Weekly 56%')
+  assert.deepEqual(reconcile(data, custom), custom)
+  assert.equal(item('compact',{color:'always'}).tone,'success')
+  delete data.items[0].reset_at
+  assert.equal(item('countdown').text,'◴ 56%')
+  data.items[0].remaining_percent=0
+  assert.equal(item('compact').tone,'danger')
+  for(const color of ['native','mono']) assert.equal(item('compact',{color}).tone,'neutral')
+})
+test('combined percentages respect used mode, status priority and the four-slot limit',()=>{
+  const data = {items:[80,20,0,50,5].map(remaining_percent=>({...sample,remaining_percent,state:'fresh'}))}
+  const result = indicators(data,{...defaults,style:'countdown',selection:'all',grouped:true,used:true})
+  assert.equal(result.length,1)
+  assert.equal(result[0].text,'◴ 20% · 80% · 100% · 50%')
+  assert.equal(result[0].tone,'danger')
+})
+
+test('main windows have concise labels', () => {
+  const title = window_seconds => windowTitle({scope:'main', window_seconds})
+  assert.deepEqual([604800, 86400, 18000, 7200].map(title), ['Weekly','Daily','5h','2h'])
 })

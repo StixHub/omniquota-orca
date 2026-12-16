@@ -4,6 +4,18 @@ export type Settings = {
   provider: string
   window: string
   account: string
+  style: keyof typeof styles | 'custom'
+  position: 'left' | 'right' | 'hidden'
+  color: 'native' | 'adaptive' | 'always' | 'mono'
+  icon: boolean
+  showProvider: boolean
+  showLimit: boolean
+  percentage: boolean
+  meter: boolean
+  grouped: boolean
+  selection: 'auto' | 'pinned' | 'all'
+  pin: string
+  countdown: boolean
   used: boolean
   details: boolean
   group: 'window' | 'account'
@@ -11,14 +23,34 @@ export type Settings = {
   critical: number
   notify: boolean
 }
+export const styles = {
+  minimal: 'Minimal', compact: 'Compact', provider: 'Provider', extended: 'Extended',
+  visual: 'Visual', countdown: 'Countdown', detailed: 'Detailed',
+}
+
+export function preset(style: keyof typeof styles) {
+  return {
+    style, icon: true, percentage: style !== 'countdown', meter: style === 'visual',
+    showProvider: ['provider', 'extended', 'detailed'].includes(style),
+    showLimit: style === 'detailed',
+    countdown: ['compact', 'extended', 'countdown', 'detailed'].includes(style),
+  }
+}
+
 export const defaults: Settings = {
   provider: '',
   window: '',
   account: '',
+  ...preset('compact'),
+  position: 'left',
+  color: 'adaptive',
+  grouped: false,
+  selection: 'auto',
+  pin: '',
   used: false,
   details: false,
   group: 'window',
-  warning: 25,
+  warning: 20,
   critical: 10,
   notify: false,
 }
@@ -26,7 +58,6 @@ export const defaults: Settings = {
 const providers = new Map([
   ['codex', 'Codex'],
   ['claude', 'Claude'],
-  ['gemini', 'Gemini'],
   ['antigravity', 'Antigravity'],
 ])
 export function providerTitle(id: string) {
@@ -56,6 +87,11 @@ export function windowId(item: Item) {
   return JSON.stringify([item.scope, item.window_seconds])
 }
 
+// Keep the identity compatible with previously persisted alert keys.
+export function pinId(item: Item): string {
+  return JSON.stringify([item.provider, item.label, item.method, windowId(item)])
+}
+
 const scopes = new Map([
   ['codex/spark', 'Spark'],
   ['codex/code-review', 'Code review'],
@@ -66,8 +102,14 @@ const scopes = new Map([
   ['claude/cowork', 'Cowork'],
 ])
 export function windowTitle(item: Item) {
+  if (item.scope === 'main') {
+    if (item.window_seconds === 604800) return 'Weekly'
+    if (item.window_seconds === 86400) return 'Daily'
+    if (item.window_seconds === 18000) return '5h'
+    return item.window_seconds ? duration(item.window_seconds) : 'Quota'
+  }
   const scope =
-    item.scope === 'main' ? 'Main' : (scopes.get(item.provider + '/' + item.scope) ?? item.scope)
+    (scopes.get(item.provider + '/' + item.scope) ?? item.scope)
   return scope + ' · ' + duration(item.window_seconds)
 }
 
@@ -85,6 +127,21 @@ export function reconcile(data: QuotaResponse, input: Partial<Settings> | null):
   const s = { ...defaults }
   if (!input) return s
   for (const field of ['used', 'details', 'notify'] as const) s[field] = input[field] === true
+  if (input.style === 'custom') {
+    s.style = 'custom'
+    for (const field of ['percentage','showProvider','showLimit','meter','countdown'] as const)
+      if (typeof input[field] === 'boolean') s[field] = input[field]
+    if (!s.percentage && !s.countdown && !s.meter) s.percentage = true
+  } else {
+    const style = input.style && Object.hasOwn(styles, input.style) ? input.style :
+      input.style === undefined && s.details ? 'detailed' : 'compact'
+    Object.assign(s, preset(style))
+    if (input.countdown === false && style !== 'countdown') s.countdown = false
+  }
+  s.grouped = input.grouped === true
+  s.icon = input.icon !== false
+  if (input.position === 'right' || input.position === 'hidden') s.position = input.position
+  if (input.color === 'native' || input.color === 'mono' || input.color === 'always') s.color = input.color
   const { critical, warning } = input
   if (
     typeof critical === 'number' &&
@@ -104,6 +161,9 @@ export function reconcile(data: QuotaResponse, input: Partial<Settings> | null):
   const pool = selected(data, s)
   if (input.account && pool.some((r) => r.label === input.account)) s.account = input.account
   if (input.window && pool.some((r) => windowId(r) === input.window)) s.window = input.window
+  if (input.pin && selected(data, s).some((item) => pinId(item) === input.pin)) s.pin = input.pin
+  if (input.selection === 'all' || (input.selection === 'pinned' && s.pin))
+    s.selection = input.selection
   if (
     (input.provider && !s.provider) ||
     (input.account && !s.account) ||
@@ -143,59 +203,97 @@ export type StatusItem = {
   tooltip: string
   tone: 'neutral' | 'warning' | 'danger' | 'success'
 }
+function countdown(ms: number) {
+  const minutes = Math.ceil(ms / 60000)
+  const hours = Math.floor(minutes / 60)
+  if (hours >= 24) return Math.floor(hours / 24) + 'd ' + (hours % 24) + 'h'
+  return (hours ? hours + 'h ' : '') + (minutes % 60) + 'm'
+}
+
+function limit(text: string, length: number) {
+  if (text.length <= length) return text
+  return text.slice(0, length - 1).replace(/[\uD800-\uDBFF]$/, '') + '…'
+}
+
+function formatRow(row: Item, settings: Settings, now: number): StatusItem {
+  const remaining = reading(row, false, now, settings)
+  const used = reading(row, true, now, settings)
+  const value = settings.used ? used : remaining
+  const provider = limit(providerTitle(row.provider), 24)
+  const window = limit(windowTitle(row), 36)
+  const reset = row.reset_at && new Date(row.reset_at)
+  const fields = settings.style === 'custom' ? settings : preset(settings.style)
+  const time = fields.countdown && settings.countdown && value.value !== null && reset
+    ? countdown(reset.getTime() - now) : ''
+  const filled = value.value === null ? 0 : Math.round(value.value / 20)
+  const meter = fields.meter && value.value !== null ? '▰'.repeat(filled) + '▱'.repeat(5-filled) : ''
+  const numbers = [meter, (fields.percentage || (!time && !meter)) && value.text,
+    value.stale && 'stale', time].filter(Boolean).join(' ')
+  const label = [fields.showProvider && provider, fields.showLimit && window].filter(Boolean).join(' ')
+  const text = label ? limit(label, 60 - numbers.length) + ' ' + numbers : numbers
+  const state = value.expired ? 'Awaiting measurement after reset' : row.state
+  const tooltip = [
+    [provider, window, limit(row.label || (row.method === 'mean' ? '' : methodTitle(row)), 32)].filter(Boolean).join(' · '),
+    used.text + ' used · ' + remaining.text + ' remaining',
+    (row.method ? 'Earliest reset ' : 'Reset ') + (reset ? reset.toLocaleString() : 'unknown'),
+    [state, row.observed_at && 'Measured ' + new Date(row.observed_at).toLocaleString()]
+      .filter(Boolean).join(' · '),
+  ].join('\n')
+  return { text, tooltip: limit(tooltip, 256), tone: value.tone }
+}
+
+export function formatStatuses(
+  response: QuotaResponse,
+  settings: Settings,
+  now = Date.now(),
+): StatusItem[] {
+  const rows = selected(response, settings)
+  if (!rows.length) return [{ text: 'Quota N/A', tooltip: 'No matching quota', tone: 'neutral' }]
+  if (settings.selection === 'all')
+    return rows.slice(0, 4).map((row) => formatRow(row, settings, now))
+  if (settings.selection === 'pinned') {
+    const pinned = rows.find((row) => pinId(row) === settings.pin)
+    if (pinned) return [formatRow(pinned, settings, now)]
+  }
+  // Prefer fresh measurements, then stale ones. Keep server order for ties.
+  let best = rows[0]
+  let score = Infinity
+  for (const row of rows) {
+    const value = reading(row, false, now, settings)
+    if (value.value === null) continue
+    const rank = value.value + (value.stale ? 101 : 0)
+    if (rank < score) {
+      best = row
+      score = rank
+    }
+  }
+  return [formatRow(best, settings, now)]
+}
+
+// Orca fixes alignment and icon contributions at registration. A text glyph can
+// be switched off without leaving the previous icon behind on the host.
+export function indicators(response: QuotaResponse, settings: Settings, now = Date.now()) {
+  const combined = settings.grouped && settings.selection === 'all' && selected(response, settings).length > 1
+  const values = formatStatuses(response, combined ? {...settings, style: 'minimal'} : settings, now)
+  const visible = settings.grouped && values.length > 1 ? [{
+    text: values.map(v => v.text).join(' · '),
+    tooltip: values.map(v => v.tooltip.split('\n')[0] + ' ' + v.text).join(' · '),
+    tone: values.find(v => v.tone === 'danger')?.tone ?? values.find(v => v.tone === 'warning')?.tone ??
+      (values.every(v => v.tone === 'success') ? 'success' : 'neutral'),
+  }] : values
+  return visible.map((v): StatusItem => ({
+    ...v, text: limit((settings.icon ? '◴ ' : '') + v.text, 64),
+    tone: settings.color === 'native' || settings.color === 'mono' ||
+      (settings.color === 'adaptive' && v.tone === 'success') ? 'neutral' : v.tone,
+  }))
+}
+
 export function formatStatus(
   response: QuotaResponse,
   settings: Settings,
   now = Date.now(),
 ): StatusItem {
-  const rows = selected(response, settings)
-  const metric = settings.used ? 'used' : 'left'
-  if (!rows.length) return { text: 'Quota N/A', tooltip: 'No matching quota', tone: 'neutral' }
-  const values = rows.map((row) => reading(row, settings.used, now, settings))
-  const tooltip = rows
-    .map((row, i) => {
-      const v = values[i]
-      return [
-        providerTitle(row.provider),
-        row.label || methodTitle(row, settings.used),
-        windowTitle(row),
-        v.text,
-        metric,
-        v.stale ? '(stale)' : v.expired ? '(awaiting measurement)' : '',
-        row.observed_at ? '· Measured ' + new Date(row.observed_at).toLocaleString() : '',
-        row.reset_at && !v.expired
-          ? (row.method ? '· Earliest reset ' : '· Reset ') +
-            new Date(row.reset_at).toLocaleString()
-          : '',
-      ]
-        .filter(Boolean)
-        .join(' ')
-    })
-    .join('\n')
-  const shown = values
-    .slice(0, 2)
-    .map((v, i) => {
-      const row = rows[i]
-      const label = settings.details
-        ? providerTitle(row.provider) + ' ' + duration(row.window_seconds) + ' '
-        : ''
-      return label + v.text + (v.stale ? ' stale' : '')
-    })
-    .join(' · ')
-  const prefix =
-    response.mode === 'aggregate'
-      ? methodTitle(rows[0], settings.used).replace(/ used$/, '') + ' '
-      : ''
-  const extra = rows.length > 2 ? ' +' + (rows.length - 2) : ''
-  const moreStale = values.slice(2).some((v) => v.stale) ? ' (incl. stale)' : ''
-  const tone = values.some((v) => v.tone === 'danger')
-    ? 'danger'
-    : values.some((v) => v.tone === 'warning')
-      ? 'warning'
-      : values.length === 1
-        ? values[0].tone
-        : 'neutral'
-  return { text: prefix + shown + ' ' + metric + extra + moreStale, tooltip, tone }
+  return formatStatuses(response, settings, now)[0]
 }
 
 // Remember low windows through transient stale or missing measurements.
@@ -214,7 +312,7 @@ export function alerts(data: QuotaResponse, s: Settings, previous: string[], now
   const visible = new Set(selected(data, s))
   for (const row of data.items) {
     if (!s.notify) break
-    const id = JSON.stringify([row.provider, row.label, row.method, windowId(row)])
+    const id = pinId(row)
     missing.delete(id)
     const v = reading(row, false, now, s)
     if (v.stale || v.value === null) {

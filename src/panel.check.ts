@@ -9,6 +9,7 @@ const base: Item = {
   window_seconds: 18000,
   observed_at: '2026-12-01T10:00:00Z',
   state: 'fresh',
+  reset_at: '2099-01-02T03:04:05Z',
   remaining_percent: 74,
 }
 const view: Snapshot = {
@@ -32,7 +33,7 @@ const view: Snapshot = {
         remaining_percent: 21,
       },
       {
-        provider: 'gemini',
+        provider: 'antigravity',
         scope: 'pro',
         label: 'Lab',
         state: 'unavailable',
@@ -49,6 +50,21 @@ export default defineCheck({
   firstRun: { theme: 'light' },
   invalidRecord: { secrets: { connection: 'invalid' } },
   compact: { theme: 'dark', ...scenario({}) },
+  settings: scenario({ settingsOpen: true, settingsToken: 1 }),
+  aggregate: scenario({
+    data: { version: 1, mode: 'aggregate', items: [{ ...base, method: 'mean' }] },
+  }),
+  longLabels: scenario({
+    settings: { ...defaults, details: true },
+    data: {
+      version: 1,
+      mode: 'detailed',
+      items: [
+        { ...base, label: 'A very long studio account name', email: 'studio@example.org' },
+        { ...base, provider: 'custom', label: 'Another development account' },
+      ],
+    },
+  }),
   weighted: {
     theme: 'light',
     ...scenario({

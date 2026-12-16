@@ -1,8 +1,13 @@
 import {
   atom,
   Badge,
+  Box,
+  Grid,
+  Image,
+  Separator,
   Button,
   Card,
+  Collapsible,
   EmptyState,
   Slider,
   Callout,
@@ -21,10 +26,13 @@ import {
   Text,
   type PanelContext,
 } from 'orca'
+import { providerIcon } from './icons'
 import type { Snapshot } from './protocol'
 import type { Item } from './client'
 import {
+  indicators, preset, styles,
   methodTitle,
+  pinId,
   providerTitle,
   reading,
   selected,
@@ -40,6 +48,7 @@ const password = atom('')
 const error = atom('')
 const filters = atom(false)
 const preferences = atom(false)
+const lastSettingsToken = atom<number | null>(null)
 
 function receive(next: Snapshot) {
   const prior = read(model)
@@ -57,6 +66,16 @@ function receive(next: Snapshot) {
     set(address, next.url)
     set(password, '')
     set(editing, false)
+  }
+  if (
+    next.settingsOpen !== undefined &&
+    next.settingsToken !== undefined &&
+    next.settingsToken !== read(lastSettingsToken)
+  ) {
+    set(lastSettingsToken, next.settingsToken)
+    set(preferences, next.settingsOpen)
+    set(editing, false)
+    set(password, '')
   }
   set(model, next)
 }
@@ -155,24 +174,27 @@ function date(value: string) {
   })
 }
 
-function entry(row: Item, settings: Settings, byAccount: boolean) {
+function entry(row: Item, settings: Settings, title: string) {
   const value = reading(row, settings.used, Date.now(), settings)
+  const showObserved = row.observed_at && (settings.details || value.stale)
   const info = settings.details ? [row.name, row.email, row.plan].filter(Boolean).join(' · ') : ''
   return (
     <Stack gap="xs">
-      <Row justify="between" wrap>
-        <Text weight="medium">
-          {byAccount ? windowTitle(row) : row.label || methodTitle(row, settings.used)}
-        </Text>
-        <Badge tone={value.tone}>{value.text}</Badge>
+      <Row justify="between" gap="xs" wrap>
+        <Box grow minWidth={0}>
+          <Text weight="medium" size="sm">
+            {title}
+          </Text>
+        </Box>
+        <Badge tone={settings.color === 'mono' ? 'neutral' : value.tone}>{value.text}</Badge>
       </Row>
-      {info && (
+      {value.value !== null && (
+        <Progress label={settings.used ? 'Used' : 'Remaining'} labelHidden value={value.value} />
+      )}
+      {!!info && (
         <Text size="xs" muted>
           {info}
         </Text>
-      )}
-      {value.value !== null && (
-        <Progress label={settings.used ? 'Used' : 'Remaining'} labelHidden value={value.value} />
       )}
       {value.value === null && !value.expired && (
         <Text muted size="xs">
@@ -183,9 +205,9 @@ function entry(row: Item, settings: Settings, byAccount: boolean) {
         <Text size="xs" muted>
           Awaiting new reading
         </Text>
-      ) : (
+      ) : showObserved || row.reset_at ? (
         <Stack gap="xs">
-          {row.observed_at && (settings.details || value.stale) && (
+          {showObserved && row.observed_at && (
             <Text size="xs" muted={!value.stale} tone={value.stale ? 'warning' : 'neutral'}>
               {value.stale ? 'Stale · ' : row.method ? 'Oldest reading ' : 'Measured '}
               {date(row.observed_at)} · <RelativeTime at={Date.parse(row.observed_at)} />
@@ -194,16 +216,55 @@ function entry(row: Item, settings: Settings, byAccount: boolean) {
           {row.reset_at && (
             <Text size="xs" muted>
               {row.method ? 'Earliest reset ' : 'Reset '}
-              {settings.details ? (
-                date(row.reset_at)
-              ) : (
-                <RelativeTime at={Date.parse(row.reset_at)} />
-              )}
+              <RelativeTime at={Date.parse(row.reset_at)} format="short" />
+              {settings.details && ' · ' + date(row.reset_at)}
             </Text>
           )}
         </Stack>
-      )}
+      ) : null}
     </Stack>
+  )
+}
+
+function providerCard(provider: string, rows: Item[], settings: Settings, byAccount: boolean) {
+  const icon = providerIcon(provider)
+  const groups = new Map<string, Item[]>()
+  for (const row of rows) {
+    const id = byAccount ? row.label! : windowId(row)
+    if (!groups.has(id)) groups.set(id, [])
+    groups.get(id)!.push(row)
+  }
+  return (
+    <Box background="card" border radius="md" padding="sm" gap="sm" minWidth={0}>
+      <Row gap="sm" align="center">
+        {icon && <Image src={icon} alt="" size="xs" fit="contain" />}
+        <Box grow minWidth={0}>
+          <Text weight="semibold">{providerTitle(provider)}</Text>
+        </Box>
+      </Row>
+      {Array.from(groups.values(), (group, index) => {
+        const first = group[0]
+        const singleAggregate = first.method && group.length === 1
+        return (
+          <Stack gap="sm">
+            {index > 0 && <Separator />}
+            {!singleAggregate && (
+              <Text muted size="xs" weight="medium">
+                {byAccount ? first.label : windowTitle(first)}
+              </Text>
+            )}
+            {group.map((row) => {
+              if (byAccount) return entry(row, settings, windowTitle(row))
+              if (row.label) return entry(row, settings, row.label)
+              const method = methodTitle(row, settings.used)
+              const title =
+                row.method === 'mean' ? windowTitle(row) : windowTitle(row) + ' · ' + method
+              return entry(row, settings, singleAggregate ? title : method)
+            })}
+          </Stack>
+        )
+      })}
+    </Box>
   )
 }
 
@@ -225,11 +286,10 @@ function dashboard(view: Snapshot) {
   const individual = data.mode !== 'aggregate'
   const byAccount = individual && s.group === 'account'
   const rows = selected(data, s)
-  const groups = new Map<string, Item[]>()
+  const providers = new Map<string, Item[]>()
   for (const row of rows) {
-    const id = JSON.stringify([row.provider, byAccount ? row.label : windowId(row)])
-    if (!groups.has(id)) groups.set(id, [])
-    groups.get(id)!.push(row)
+    if (!providers.has(row.provider)) providers.set(row.provider, [])
+    providers.get(row.provider)!.push(row)
   }
   const pool = data.items.filter((row) => !s.provider || row.provider === s.provider)
   const filtered = !!(s.provider || s.window || s.account)
@@ -238,48 +298,193 @@ function dashboard(view: Snapshot) {
     (oldest, r) => (r.observed_at ? Math.min(oldest, Date.parse(r.observed_at)) : oldest),
     Infinity,
   )
+  if (read(preferences)) {
+    const preview = indicators(data, s)
+    const toggle = (field: 'showProvider' | 'showLimit' | 'percentage' | 'meter' | 'countdown', label: string) => (
+      <Switch label={label} checked={s[field]}
+        disabled={s[field] && ['percentage','meter','countdown'].includes(field) &&
+          [s.percentage,s.meter,s.countdown].filter(Boolean).length === 1}
+        onChange={v => change({style: 'custom', [field]: v})} />
+    )
+    const pins = new Map(
+      rows.map((row) => [
+        pinId(row),
+        [providerTitle(row.provider), row.label, windowTitle(row), methodTitle(row, s.used)]
+          .filter(Boolean)
+          .join(' · '),
+      ]),
+    )
+    return (
+      <Stack gap="sm">
+        <Card title="Status bar">
+          <Stack gap="sm">
+            <Box background="muted" radius="md" padding="sm" gap="xs">
+              <Text size="xs" muted>Preview</Text>
+              <Row gap="sm" justify={s.position === 'right' ? 'end' : 'start'} wrap>
+                {s.position === 'hidden' ? <Text size="sm" muted>Hidden · Open from the sidebar</Text> :
+                  preview.map(item => <Text size="sm" tone={item.tone} weight="medium">{item.text}</Text>)}
+              </Row>
+            </Box>
+            <Select label="Position" options={[
+              { value:'left', label:'Left' }, { value:'right', label:'Right' }, { value:'hidden', label:'Hidden' }
+            ]} value={s.position} onChange={position => change({position: position as Settings['position']})} />
+            <Select label="Style" options={[
+              ...Object.entries(styles).map(([value,label]) => ({value,label})),
+              {value:'custom',label:'Custom'},
+            ]} value={s.style} onChange={style => change(style==='custom' ? {style} : preset(style as keyof typeof styles))} />
+            <Select label="Color" options={[
+              {value:'native',label:'Native'}, {value:'adaptive',label:'Adaptive'},
+              {value:'always',label:'Always colored'}, {value:'mono',label:'Monochrome'},
+            ]} value={s.color} onChange={color => change({color: color as Settings['color']})} />
+            <Collapsible title="Customize indicator" defaultOpen={s.style === 'custom'}>
+              <Stack gap="sm">
+                <Switch label="Show icon" checked={s.icon} onChange={icon=>change({icon})} />
+                {toggle('showProvider','Provider name')}
+                {toggle('showLimit','Limit name')}
+                {toggle('percentage','Percentage')}
+                {toggle('meter','Visual meter')}
+              </Stack>
+            </Collapsible>
+            {toggle('countdown','Reset countdown')}
+            <Select
+              label="Limits"
+              options={[
+                { value: 'auto', label: 'Automatic' },
+                { value: 'pinned', label: 'Pinned', disabled: !pins.size },
+                { value: 'all', label: 'All visible (up to 4)' },
+              ]}
+              value={s.selection}
+              onChange={(selection) =>
+                change({
+                  selection: selection as Settings['selection'],
+                  pin:
+                    selection === 'pinned' && rows.length
+                      ? pins.has(s.pin)
+                        ? s.pin
+                        : pinId(rows[0])
+                      : '',
+                })
+              }
+            />
+            {s.selection === 'auto' && (
+              <Text muted size="xs">
+                Shows the lowest remaining quota, preferring fresh readings.
+              </Text>
+            )}
+            {s.selection === 'pinned' && pins.size > 0 && (
+              <Select
+                label="Pinned limit"
+                options={Array.from(pins, ([value, label]) => ({ value, label }))}
+                value={s.pin}
+                onChange={(pin) => change({ pin })}
+              />
+            )}
+            {s.selection === 'all' && (
+              <Switch label="Combine percentages" checked={s.grouped} onChange={grouped=>change({grouped})} />
+            )}
+          </Stack>
+        </Card>
+        <Card title="Alerts">
+          <Stack gap="sm">
+            <Text muted size="xs">
+              Server profile · {data.mode}
+            </Text>
+            <Text muted size="xs">
+              Thresholds always use remaining quota.
+            </Text>
+            <Slider
+              label="Warning (%)"
+              min={Math.min(99, s.critical + 1)}
+              max={100}
+              step={1}
+              value={s.warning}
+              showValue
+              onChange={(warning) =>
+                change({ warning, critical: Math.min(s.critical, warning - 1) })
+              }
+            />
+            <Slider
+              label="Critical (%)"
+              min={0}
+              max={Math.max(1, s.warning - 1)}
+              step={1}
+              value={s.critical}
+              showValue
+              onChange={(critical) =>
+                change({ critical, warning: Math.max(s.warning, critical + 1) })
+              }
+            />
+            <Switch
+              label="Low-quota alerts"
+              checked={s.notify}
+              onChange={(notify) => change({ notify })}
+            />
+            <Text muted size="xs">
+              Notify me when a visible, fresh window reaches the warning threshold. Account details
+              stay private.
+            </Text>
+          </Stack>
+        </Card>
+        <Button
+          variant="outline"
+          icon="plug"
+          onPress={() => {
+            set(address, view.url)
+            set(password, '')
+            set(error, '')
+            set(editing, true)
+          }}
+        >
+          Connection settings
+        </Button>
+      </Stack>
+    )
+  }
   return (
     <Stack gap="sm">
-      <Row justify="between" wrap>
-        <Row gap="xs">
-          <Button size="xs" variant={s.used ? 'ghost' : 'solid'} onPress={() => change({ used: false })}>
+      <Row justify="between" gap="xs" wrap>
+        <Row gap="xs" wrap>
+          <Button
+            size="sm"
+            variant={s.used ? 'ghost' : 'solid'}
+            onPress={() => change({ used: false })}
+          >
             Remaining
           </Button>
-          <Button size="xs" variant={s.used ? 'solid' : 'ghost'} onPress={() => change({ used: true })}>
+          <Button
+            size="sm"
+            variant={s.used ? 'solid' : 'ghost'}
+            onPress={() => change({ used: true })}
+          >
             Used
           </Button>
         </Row>
-        <Text muted size="xs">
-          {rows.length}{filtered ? ' of ' + data.items.length : ''} {data.items.length === 1 ? 'limit' : 'limits'}
-        </Text>
+        <Row gap="xs" wrap>
+          <Button size="sm" variant="ghost" onPress={() => change({ details: !s.details })}>
+            {s.details ? 'Compact' : 'Details'}
+          </Button>
+          {(data.items.length > 1 || filtered) && (
+            <IconButton
+              label="Filters"
+              icon="filter"
+              tone={filtered ? 'accent' : 'neutral'}
+              variant={read(filters) || filtered ? 'solid' : 'ghost'}
+              onPress={() => set(filters, !read(filters))}
+            />
+          )}
+        </Row>
       </Row>
-      <Row gap="xs" wrap>
-        <Button
-          size="xs"
-          icon="filter"
-          variant={filtered ? 'solid' : 'outline'}
-          onPress={() => set(filters, !read(filters))}
-        >
-          {read(filters) ? 'Hide filters' : 'Filters'}
-        </Button>
-        <Button
-          size="xs"
-          icon="layers"
-          variant="outline"
-          onPress={() => change({ details: !s.details })}
-        >
-          {s.details ? 'Compact' : 'Details'}
-        </Button>
-        <IconButton
-          size="xs"
-          label="Display and alerts"
-          tooltip="Display and alerts"
-          icon="bell"
-          tone={s.notify ? 'accent' : 'neutral'}
-          onPress={() => set(preferences, !read(preferences))}
-        />
-      </Row>
-      {read(filters) && (
+      {filtered && (
+        <Row justify="between" wrap>
+          <Text muted size="xs">
+            {rows.length} of {data.items.length} limits
+          </Text>
+          <Button variant="ghost" size="xs" onPress={clear}>
+            Clear filters
+          </Button>
+        </Row>
+      )}
+      {read(filters) && (data.items.length > 1 || filtered) && (
         <Card>
           <Stack gap="sm">
             <Select
@@ -318,52 +523,6 @@ function dashboard(view: Snapshot) {
                 {byAccount ? 'Group by window' : 'Group by account'}
               </Button>
             )}
-            {filtered && (
-              <Button variant="outline" size="xs" onPress={clear}>
-                Clear filters
-              </Button>
-            )}
-          </Stack>
-        </Card>
-      )}
-      {read(preferences) && (
-        <Card title="Display and alerts">
-          <Stack gap="sm">
-            <Text muted size="xs">Server profile · {data.mode}</Text>
-            <Text muted size="xs">
-              Thresholds always use remaining quota.
-            </Text>
-            <Slider
-              label="Warning (%)"
-              min={Math.min(99, s.critical + 1)}
-              max={100}
-              step={1}
-              value={s.warning}
-              showValue
-              onChange={(warning) =>
-                change({ warning, critical: Math.min(s.critical, warning - 1) })
-              }
-            />
-            <Slider
-              label="Critical (%)"
-              min={0}
-              max={Math.max(1, s.warning - 1)}
-              step={1}
-              value={s.critical}
-              showValue
-              onChange={(critical) =>
-                change({ critical, warning: Math.max(s.warning, critical + 1) })
-              }
-            />
-            <Switch
-              label="Low-quota alerts"
-              checked={s.notify}
-              onChange={(notify) => change({ notify })}
-            />
-            <Text muted size="xs">
-              Notify me when a visible, fresh window reaches the warning threshold. Account details
-              stay private.
-            </Text>
           </Stack>
         </Card>
       )}
@@ -391,17 +550,13 @@ function dashboard(view: Snapshot) {
             description="This profile has no readings. Check access with your operator or refresh later."
           />
         ))}
-      {Array.from(groups.values(), (group) => (
-        <Card
-          title={
-            providerTitle(group[0].provider) +
-            ' · ' +
-            (byAccount ? group[0].label : windowTitle(group[0]))
-          }
-        >
-          <Stack gap="md">{group.map((row) => entry(row, s, byAccount))}</Stack>
-        </Card>
-      ))}
+      {providers.size > 0 && (
+        <Grid minItemWidth="md" gap="sm">
+          {Array.from(providers, ([provider, items]) =>
+            providerCard(provider, items, s, byAccount),
+          )}
+        </Grid>
+      )}
     </Stack>
   )
 }
@@ -409,13 +564,14 @@ function dashboard(view: Snapshot) {
 export default function Panel() {
   const view = read(model)
   if (!view) return <Text>{read(error) || 'Loading…'}</Text>
+  const settings = read(preferences) && !!view.data
   const show = read(editing) || view.state === 'setup' || view.state === 'denied'
   return (
     <Stack gap="sm">
       <Row justify="between" wrap>
-        <Heading>OmniQuota</Heading>
+        <Heading>{show ? 'Connection' : settings ? 'Settings' : 'OmniQuota'}</Heading>
         <Row gap="xs">
-          {view.url && view.state !== 'denied' && view.state !== 'setup' && (
+          {!settings && !show && !!view.url && (
             <IconButton
               icon="refresh"
               label="Refresh"
@@ -427,13 +583,23 @@ export default function Panel() {
           )}
           {view.state !== 'setup' && view.state !== 'denied' && (
             <IconButton
-              icon={show ? 'close' : 'settings'}
-              label="Connection settings"
+              icon={show || settings ? 'close' : 'settings'}
+              label={
+                show
+                  ? 'Close connection'
+                  : settings
+                    ? 'Close settings'
+                    : view.data
+                      ? 'Settings'
+                      : 'Connection settings'
+              }
               onPress={() => {
                 set(address, view.url)
                 set(password, '')
                 set(error, '')
-                set(editing, !show)
+                if (show) set(editing, false)
+                else if (view.data) set(preferences, !settings)
+                else set(editing, true)
               }}
             />
           )}

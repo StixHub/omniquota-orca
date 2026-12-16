@@ -185,3 +185,47 @@ test('encrypted preferences and quiet alerts survive restart and reset on policy
     globalThis.fetch = original
   }
 })
+
+test('palette changes display, refreshes and clears extra indicators', async () => {
+  const original = globalThis.fetch
+  let calls = 0
+  globalThis.fetch = async () => {
+    calls++
+    return Response.json({ version: 1, mode: 'aliases',
+      items: [74, 15].map(n => ({ provider: 'codex', scope: 'main', label: 'Item ' + n,
+        window_seconds: 604800, remaining_percent: n, state: 'fresh', observed_at: new Date().toISOString() })) })
+  }
+  const host = mockHost()
+  const worker = await mountWorker(main, { host })
+  const get = async () => (await worker.request('quota.get')) as Snapshot
+  try {
+    await worker.request('quota.connect', {url:'https://test.example',key:'synthetic'})
+    await new Promise(done => setTimeout(done,0))
+    await worker.command('toggle')
+    await worker.command('compact')
+    await worker.command('refresh')
+    const current = await get()
+    assert.equal(current.settings.used, true)
+    assert.equal(current.settings.details, true)
+    assert.equal(calls, 2)
+    for (const position of ['left','right','hidden','left'] as const) {
+      const now = await get()
+      await worker.request('quota.settings',{revision:now.revision,settings:{...now.settings,position}})
+      await new Promise(done => setTimeout(done,0))
+      const calls = host.callsOf('statusBar.update').slice(-8)
+      const visible = calls.map((v,i)=>JSON.stringify(v).includes('"visible":true') ? i : -1).filter(i=>i>=0)
+      assert.deepEqual(visible, position === 'left' ? [0] : position === 'right' ? [4] : [])
+    }
+    for (const selection of ['all','auto'] as const) {
+      const now = await get()
+      await worker.request('quota.settings',{revision:now.revision,settings:{...now.settings,selection}})
+      await new Promise(done => setTimeout(done,0))
+      const calls = host.callsOf('statusBar.update').slice(-8)
+      assert.equal(calls.length, 8)
+      assert.ok(JSON.stringify(calls[1]).includes('"visible":' + (selection === 'all')))
+    }
+  } finally {
+    await worker.deactivate()
+    globalThis.fetch = original
+  }
+})

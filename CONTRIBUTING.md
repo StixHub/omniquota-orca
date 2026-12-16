@@ -12,5 +12,5 @@ In the pull request, explain what changed and which checks you ran.
 ## Local checks
 
 Use Node 24 or later for `npm test`. With Orca Desktop and its CLI installed,
-run `npm run verify` for type checks, worker tests and panel scenarios. Check
+run `npm ci` and then `npm run verify` for type checks, worker tests and panel scenarios. Check
 both light and dark themes for UI changes.

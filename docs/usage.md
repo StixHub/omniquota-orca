@@ -2,7 +2,7 @@
 
 ## Install from a trusted checkout
 
-Use Orca Desktop 1.4.248 or later on the machine that will run the worker.
+Use Orca Desktop 1.4.300 or later on the machine that will run the worker.
 Open a workspace. In **Settings → Plugins**, turn on plugins if needed.
 In the folder containing `orca-plugin.json`, run these commands.
 
@@ -35,7 +35,7 @@ loopback demo such as `http://127.0.0.1:28417`. The worker sends a Bearer key
 only to the configured endpoint and refuses redirects. Provider credentials
 and management tokens do not belong here.
 
-The gear opens **Connection settings**. Editing the URL clears the key field.
+Open the gear and select **Connection settings**. Editing the URL clears the key field.
 The current connection stays active until you press **Connect** or **Forget**.
 Connecting again replaces the previous record and resets preferences, even
 at the same address. **Forget** stops polling and removes the encrypted record.
@@ -43,8 +43,7 @@ The worker never sends the saved key back to the panel.
 
 ## Choose a view
 
-- Start in compact mode. The header shows the selected row count
-  and the oldest available measurement. **Details** adds local dates,
+- Start in compact mode. The header shows the age of the oldest available measurement. **Details** adds local dates,
   observation times and any permitted plan or identity fields. **Compact**
   hides those details. Consider what is visible before sharing a screen.
 - Open **Filters** to select a provider, account and window. Changing provider
@@ -55,12 +54,31 @@ The worker never sends the saved key back to the panel.
   Providers always have separate cards. **Clear filters** restores all rows.
 - Choose **Remaining** or **Used** above the filters. The status bar and
   progress bars follow this choice. Colors always reflect remaining capacity.
-  The bell opens **Display and alerts**, including the server profile.
-- The desktop status item shows the first two matching values in server
-  order. For example, `80% · 20% left +1` means one more row is available.
-  Details adds provider and duration. Hover for a summary including labels
-  and timestamps. Long summaries are truncated. Open the sidebar for the full
-  list. Orca’s plugin API has no action to open a specific panel from the item.
+- Click a status item to open the sidebar. Hover for remaining and used quota,
+  the reset and measurement time. Opening the panel from the bar requires
+  a working desktop Orca CLI. You can also use the right sidebar directly.
+
+### Customize the status bar
+
+Choose **Left**, **Right** or **Hidden** under **Position**. The preview
+uses your current filters and readings. To restore a hidden item, open
+OmniQuota in the sidebar and change its position.
+
+Choose **Minimal**, **Compact**, **Provider**, **Extended**, **Visual**,
+**Countdown** or **Detailed**. Under **Customize indicator**, choose the
+icon, provider, limit name, percentage and five-block meter. The reset
+countdown uses the server reset time. Countdown falls back to a percentage
+when that time is unknown. The meter is a text representation.
+
+**Adaptive** highlights low and critical limits. **Always colored** adds
+green for healthy readings. **Native** keeps the bar neutral. **Monochrome**
+also makes panel percentage badges neutral. Alerts still use remaining quota.
+
+**Automatic** prefers the lowest fresh remaining reading. Pin one limit
+or show up to four in server order. **Combine percentages** puts several
+percentages in one item. The sidebar retains every matching limit.
+Search for **OmniQuota** in the command palette to open quotas or settings,
+refresh, toggle used or remaining, or switch panel density.
 
 Selections, display preferences and alert history share the encrypted
 connection record across restarts. A change of profile mode resets them.
@@ -84,8 +102,8 @@ The aggregate timestamp is the oldest contributing observation.
 
 ## Set low-quota alerts
 
-Under **Display and alerts**, adjust **Warning (%)** and **Critical (%)**.
-Defaults are 25% and 10% remaining. The critical level changes the badge and
+Under **Settings → Alerts**, adjust **Warning (%)** and **Critical (%)**.
+Defaults are 20% and 10% remaining. The critical level changes the badge and
 status color. Enable **Low-quota alerts** for a desktop notification when
 a selected fresh window is at or below warning, including when you first
 enable alerts. Several newly low windows share one notification. It contains
