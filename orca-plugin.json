@@ -40,5 +40,9 @@
     "name": "StixHub"
   },
   "license": "MIT",
-  "icon": "docs/assets/icon.png"
+  "icon": "docs/assets/icon.png",
+  "cover": {
+    "path": "docs/assets/listing.jpg",
+    "alt": "OmniQuota for Orca with a blue and violet quota gauge"
+  }
 }

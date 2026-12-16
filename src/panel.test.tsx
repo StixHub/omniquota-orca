@@ -67,12 +67,16 @@ test('multiple percentages retain server order and mark stale readings', () => {
 
 test('dashboard groups accounts, accepts selections and ignores older snapshots after denial', async () => {
   let selected = ''
+  let used = false
+  let detailed = false
   let group = ''
   const host = mockHost({
     requests: {
       'quota.get': ready,
       'quota.settings': ({ settings }) => {
         selected = settings.account
+        used = settings.used
+        detailed = settings.details
         group = settings.group
         return true
       },
@@ -83,6 +87,12 @@ test('dashboard groups accounts, accepts selections and ignores older snapshots 
     assert.ok(view.find({ text: 'Alpha' }))
     assert.ok(view.find({ text: '0%' }))
     assert.ok(view.find({ text: '70%' }))
+    await view.press({ text: 'Used' })
+    assert.equal(used, true)
+    await view.press({ text: 'Details' })
+    assert.equal(detailed, true)
+    await view.press({ text: 'Remaining' })
+    assert.equal(used, false)
     await view.press({ text: 'Filters' })
     await view.select({ label: 'Account' }, '_Beta')
     assert.equal(selected, 'Beta')

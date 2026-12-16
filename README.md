@@ -25,10 +25,20 @@ From the **OmniQuota server** folder, run `docker compose -f compose.demo.yaml u
 
 1. Enter **Server URL** `http://127.0.0.1:28417` and **Quota key** `demo-only-aggregate-key`. Choose **Connect**.
 2. Look for **50% left** in the weekly Codex window. Open connection settings and reconnect with `demo-only-aliases-key` to see **Blue at 80%** and **Red at 20%**.
-3. Open **Filters**, select **Blue** under **Account**, then open **Display and alerts** and turn on **Show used**. The same reading now shows **20% used**. Clear the filter to compare both accounts.
+3. Open **Filters**, choose **Blue** under **Account**, then select **Used** above the filters. The same reading now shows **20% used**. Clear the filter to compare both accounts.
 4. Choose **Forget** to remove the demo connection. Stop the server with **Ctrl+C**.
 
 For a real connection, ask the operator for an HTTPS base URL and a dedicated quota key. A path prefix is fine. Leave off `/v1/quota` and keep credentials out of the URL. The worker stores the URL and key together in Orca Secrets. Never enter a management token or provider credential.
+
+If your operator enables CLIProxyAPI client authentication, you can use your existing proxy client key for the shared aggregate view. Only do this on the OmniQuota server you trust with that key.
+
+## Two ways to read the same limits
+
+| Compact · remaining | Detailed · used |
+| --- | --- |
+| ![Compact sidebar showing 80% and 20% left](docs/assets/compact.png) | ![Detailed sidebar showing 20% and 80% used with reset times](docs/assets/detailed.png) |
+
+Both screenshots show synthetic accounts in Orca Desktop. Switch between **Remaining** and **Used** without opening settings. **Details** adds measurement times and any account information shared by the server.
 
 ## Reading the sidebar
 

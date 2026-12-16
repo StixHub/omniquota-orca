@@ -28,7 +28,8 @@ orca plugin open local.omniquota --panel omniquota --json
 ## Connect one profile
 
 Enter the **Server URL** (for example, `https://quota.example.org/team`)
-and a dedicated **Quota key** from your operator. Leave off `/v1/quota`,
+and a dedicated **Quota key** from your operator. A trusted operator can also
+enable CLIProxyAPI client keys for a shared aggregate view. Leave off `/v1/quota`,
 query parameters and credentials. Choose **Connect**. Use HTTPS except for a
 loopback demo such as `http://127.0.0.1:28417`. The worker sends a Bearer key
 only to the configured endpoint and refuses redirects. Provider credentials
@@ -42,8 +43,8 @@ The worker never sends the saved key back to the panel.
 
 ## Choose a view
 
-- Start in compact mode. The header shows the selected row count, the profile
-  mode and the oldest available measurement. **Details** adds local dates,
+- Start in compact mode. The header shows the selected row count
+  and the oldest available measurement. **Details** adds local dates,
   observation times and any permitted plan or identity fields. **Compact**
   hides those details. Consider what is visible before sharing a screen.
 - Open **Filters** to select a provider, account and window. Changing provider
@@ -52,9 +53,9 @@ The worker never sends the saved key back to the panel.
   and pool labels stay distinct. **Group by account** stacks each account’s
   windows together. **Group by window** compares accounts within each window.
   Providers always have separate cards. **Clear filters** restores all rows.
-- The bell opens **Display and alerts**. Turn on **Show used** to display
-  100 minus the remaining percentage. The progress bar follows this choice.
-  Colors always reflect remaining capacity.
+- Choose **Remaining** or **Used** above the filters. The status bar and
+  progress bars follow this choice. Colors always reflect remaining capacity.
+  The bell opens **Display and alerts**, including the server profile.
 - The desktop status item shows the first two matching values in server
   order. For example, `80% · 20% left +1` means one more row is available.
   Details adds provider and duration. Hover for a summary including labels

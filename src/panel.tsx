@@ -15,7 +15,6 @@ import {
   RelativeTime,
   Row,
   Select,
-  Separator,
   set,
   Stack,
   Switch,
@@ -88,7 +87,7 @@ function connection(view: Snapshot) {
     <Stack gap="sm">
       <Callout icon="plug" title="Your quota server" tone="accent">
         <Text size="sm">
-          Use the base URL and quota-only key from your operator. Never enter a provider or
+          Use the base URL and client key approved by your operator. Never enter a provider or
           management token.
         </Text>
       </Callout>
@@ -242,11 +241,17 @@ function dashboard(view: Snapshot) {
   return (
     <Stack gap="sm">
       <Row justify="between" wrap>
-        <Text weight="semibold">
-          {s.used ? 'Used' : 'Remaining'} · {rows.length}
-          {filtered ? ' of ' + data.items.length : ''}
+        <Row gap="xs">
+          <Button size="xs" variant={s.used ? 'ghost' : 'solid'} onPress={() => change({ used: false })}>
+            Remaining
+          </Button>
+          <Button size="xs" variant={s.used ? 'solid' : 'ghost'} onPress={() => change({ used: true })}>
+            Used
+          </Button>
+        </Row>
+        <Text muted size="xs">
+          {rows.length}{filtered ? ' of ' + data.items.length : ''} {data.items.length === 1 ? 'limit' : 'limits'}
         </Text>
-        <Badge>{data.mode}</Badge>
       </Row>
       <Row gap="xs" wrap>
         <Button
@@ -324,8 +329,7 @@ function dashboard(view: Snapshot) {
       {read(preferences) && (
         <Card title="Display and alerts">
           <Stack gap="sm">
-            <Switch label="Show used" checked={s.used} onChange={(used) => change({ used })} />
-            <Separator />
+            <Text muted size="xs">Server profile · {data.mode}</Text>
             <Text muted size="xs">
               Thresholds always use remaining quota.
             </Text>
