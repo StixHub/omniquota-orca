@@ -2,11 +2,25 @@
 
 ![OmniQuota for Orca · See what’s left as you work](docs/assets/cover.gif)
 
+[![Checks](https://github.com/StixHub/omniquota-orca/actions/workflows/ci.yml/badge.svg)](https://github.com/StixHub/omniquota-orca/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/StixHub/omniquota-orca)](https://github.com/StixHub/omniquota-orca/releases/latest) [![MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 See how much quota is left on the subscriptions behind CLIProxyAPI, right in Orca’s sidebar and status bar. Filter by provider, account or window, then hover over the status item to see when each value was measured. Your self-hosted [OmniQuota server](https://github.com/StixHub/omniquota) controls which details you can see.
 
-[Local installation](#install-from-a-local-folder) · [Connect](#connect-to-omniquota) · [Usage guide](docs/usage.md) · [Troubleshooting](#troubleshooting)
+[Install](#install-in-orca) · [Connect](#connect-to-omniquota) · [Usage guide](docs/usage.md) · [Troubleshooting](#troubleshooting)
 
-## Install from a local folder
+## Install in Orca
+
+[Open in Orca](https://orca.dev/plugins/StixHub/omniquota-orca) · [Download the release](https://github.com/StixHub/omniquota-orca/releases/latest)
+
+In **Settings → Plugins**, search for **OmniQuota** by **StixHub**. You can also install the tagged version directly with the Orca CLI.
+
+```sh
+orca plugin install StixHub/omniquota-orca@v0.1.1
+```
+
+Review the publisher, commit and worker permissions before approving the installation.
+
+### Install from a local folder
 
 Use **Orca Desktop 1.4.248 or later** with the Orca CLI on your path. Open a workspace. From the trusted plugin checkout containing [orca-plugin.json](orca-plugin.json), review the manifest and requested access.
 

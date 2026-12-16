@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "omniquota",
   "name": "OmniQuota",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Monitor subscription limits from your self-hosted OmniQuota server. Track reset times and get optional low-quota alerts.",
   "engines": {
     "orca": ">=1.4.248"
