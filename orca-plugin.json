@@ -1,0 +1,36 @@
+{
+  "manifestVersion": 2,
+  "id": "omniquota",
+  "name": "OmniQuota",
+  "version": "0.1.0",
+  "description": "Track subscription quota, usage and reset times from your OmniQuota server.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "omniquota",
+        "title": "OmniQuota",
+        "icon": "gauge",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "quota",
+        "text": "Quota —",
+        "icon": "gauge"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "secrets:own"
+    }
+  ]
+}

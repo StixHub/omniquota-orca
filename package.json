@@ -1,0 +1,11 @@
+{
+  "name": "orca-omniquota",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.mjs",
+    "build": "orca plugin types . --json && npx --yes --package typescript@5.9.3 tsc -p .",
+    "verify": "npm test && npm run build && orca plugin validate . --json && orca plugin test . --json && orca plugin check . --json && orca plugin inspect . --json"
+  }
+}
