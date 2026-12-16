@@ -21,7 +21,7 @@ This is a trusted Node worker with your OS user’s access. It requests `secrets
 
 ## Try the demo
 
-In the **OmniQuota server** checkout with Go 1.27.5, run `go run ./examples/quickstart`. Leave it running while you try the panel. It generates synthetic readings on loopback without a provider account or a management console.
+From the **OmniQuota server** folder, run `docker compose -f compose.demo.yaml up --build` or `go run ./examples/quickstart` with Go 1.27.5. Leave it running while you try the panel. The demo uses synthetic readings on loopback. You can try it without a provider account or a management console.
 
 1. Enter **Server URL** `http://127.0.0.1:28417` and **Quota key** `demo-only-aggregate-key`. Choose **Connect**.
 2. Look for **50% left** in the weekly Codex window. Open connection settings and reconnect with `demo-only-aliases-key` to see **Blue at 80%** and **Red at 20%**.
