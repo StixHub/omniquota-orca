@@ -1,6 +1,6 @@
 import type { OrcaWorkerApi } from 'orca/worker'
-import { fetchQuota, normalizeUrl, QuotaError } from './client'
-import { defaults, formatStatus, type StatusItem } from './status'
+import { type QuotaResponse, fetchQuota, normalizeUrl, QuotaError } from './client'
+import { alerts, defaults, formatStatus, reconcile, type Settings, type StatusItem } from './status'
 import type { Snapshot } from './protocol'
 
 const secret = 'connection'
@@ -26,6 +26,50 @@ export default async function activate(orca: OrcaWorkerApi) {
   let statusWrites = Promise.resolve()
   let generation = 0
 
+  type Preferences = { mode: string; settings: Settings; low: string[] }
+  let saved: Preferences | undefined
+
+  function apply(data: QuotaResponse, input?: Settings) {
+    const prior = saved?.mode === data.mode ? saved : undefined
+    const settings = reconcile(data, input ?? prior?.settings ?? defaults)
+    const { count, ids } = alerts(data, settings, prior?.low ?? [])
+    const next = { mode: data.mode, settings, low: ids }
+    publish({ data, settings, state: 'ready', message: '' })
+    const id = generation
+    if (JSON.stringify(next) !== JSON.stringify(saved)) {
+      saved = next
+      const record = JSON.stringify({ url: snapshot.url, key, preferences: next })
+      writes = writes
+        .then(async () => {
+          if (generation === id && key) await orca.secrets.set(secret, record)
+        })
+        .catch(() => {
+          if (id === generation && key && saved === next)
+            publish({ message: 'Could not save preferences. Changes may be lost on restart.' })
+        })
+    }
+    if (count) {
+      // Keep profile metadata and quota values off the lock screen.
+      void orca.host
+        .call('notifications.show', {
+          title: 'Low quota',
+          body:
+            count === 1
+              ? 'One window is running low. Open OmniQuota for details.'
+              : count + ' windows are running low. Open OmniQuota for details.',
+        })
+        .then(({ delivered }) => {
+          if (!delivered) throw Error()
+        })
+        .catch(() => {
+          if (id === generation && saved?.settings.notify && key)
+            publish({
+              message: 'Could not deliver a quota alert. Check desktop notification permissions.',
+            })
+        })
+    }
+  }
+
   function publish(change: Partial<Snapshot>) {
     if (stopped) return
     snapshot = { ...snapshot, ...change, revision: snapshot.revision + 1 }
@@ -37,11 +81,20 @@ export default async function activate(orca: OrcaWorkerApi) {
         const status: StatusItem = current.data
           ? formatStatus(current.data, current.settings)
           : {
-              text: current.state === 'loading' ? 'Quota …' : 'Quota N/A',
+              text:
+                current.state === 'setup'
+                  ? 'Connect quota'
+                  : current.state === 'loading'
+                    ? 'Quota …'
+                    : 'Quota N/A',
               tooltip: current.message,
               tone: current.state === 'denied' || current.state === 'error' ? 'warning' : 'neutral',
             }
-        await orca.host.call('statusBar.update', { id: 'quota', ...status })
+        await orca.host.call('statusBar.update', {
+          id: 'quota',
+          ...status,
+          tooltip: status.tooltip.slice(0, 900) + '\nOpen OmniQuota in the right sidebar.',
+        })
       })
       .catch(() => {
         /* Desktop status bar may be unavailable. */
@@ -63,12 +116,13 @@ export default async function activate(orca: OrcaWorkerApi) {
     publish({ state: 'loading', message: 'Refreshing…' })
     try {
       const data = await fetchQuota(snapshot.url, key, request.signal)
-      if (request !== active) return false
-      publish({ data, state: 'ready', message: '' })
+      if (stopped || request !== active) return false
+      apply(data)
     } catch (error) {
-      if (request !== active) return false
+      if (stopped || request !== active) return false
       if (error instanceof QuotaError && [401, 403].includes(error.status)) {
         key = ''
+        saved = undefined
         publish({
           data: null,
           settings: defaults,
@@ -85,11 +139,13 @@ export default async function activate(orca: OrcaWorkerApi) {
       } else {
         const message =
           error instanceof QuotaError
-            ? error.message
+            ? error.status === 503
+              ? 'Waiting for the first server snapshot. Retrying in one minute.'
+              : error.message + '. Retrying in one minute.'
             : request.signal.aborted
-              ? 'Request timed out'
-              : 'Check server address and response'
-        publish({ data: null, state: 'error', message })
+              ? 'Request timed out. Retrying in one minute.'
+              : 'Check the server address and API response. Retrying in one minute.'
+        publish({ data: null, settings: defaults, state: 'error', message })
       }
     } finally {
       clearTimeout(timeout)
@@ -101,6 +157,7 @@ export default async function activate(orca: OrcaWorkerApi) {
   // Replace both fields in one encrypted record. Never pair a stored key with a panel URL.
   async function replace(url: string, nextKey: string) {
     const previousUrl = snapshot.url
+    saved = undefined
     const id = ++generation
     key = ''
     active?.abort()
@@ -141,6 +198,11 @@ export default async function activate(orca: OrcaWorkerApi) {
     if (record && typeof record.key === 'string') {
       snapshot.url = normalizeUrl(record.url)
       key = record.key
+      if (
+        Array.isArray(record.preferences?.low) &&
+        record.preferences.low.every((id: unknown) => typeof id === 'string')
+      )
+        saved = record.preferences
     }
   } catch {
     snapshot.message = 'Could not read Orca Secrets'
@@ -158,13 +220,13 @@ export default async function activate(orca: OrcaWorkerApi) {
   orca.panels.handle('quota.refresh', refresh)
   orca.panels.handle('quota.settings', ({ revision, settings }) => {
     if (snapshot.revision !== revision || !snapshot.data) return false
-    publish({ settings })
+    if (snapshot.state !== 'ready') return false
+    apply(snapshot.data, settings)
     return true
   })
   const interval = setInterval(() => void refresh(), 60000)
   stop = () => {
     stopped = true
-    ++generation
     active?.abort()
     clearInterval(interval)
     clearTimeout(resetTimer)

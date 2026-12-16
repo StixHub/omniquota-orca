@@ -3,7 +3,7 @@
   "id": "omniquota",
   "name": "OmniQuota",
   "version": "0.1.0",
-  "description": "Track subscription quota, usage and reset times from your OmniQuota server.",
+  "description": "Monitor subscription limits from your self-hosted OmniQuota server. Track reset times and get optional low-quota alerts.",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -31,6 +31,14 @@
   "capabilities": [
     {
       "kind": "secrets:own"
+    },
+    {
+      "kind": "notifications:show"
     }
-  ]
+  ],
+  "author": {
+    "name": "StixHub"
+  },
+  "license": "MIT",
+  "icon": "docs/assets/icon.png"
 }

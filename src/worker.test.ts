@@ -71,3 +71,73 @@ test('URL change aborts old request, drops its late response and never reuses a 
     await worker.deactivate()
   }
 })
+
+test('encrypted preferences and quiet alerts survive restart and reset on policy change', async () => {
+  const original = globalThis.fetch
+  let mode = 'aliases'
+  const host = mockHost({ results: { 'notifications.show': { delivered: true } } })
+  const url = 'https://quota.example.org'
+  globalThis.fetch = async () =>
+    Response.json({
+      version: 1,
+      mode,
+      items: [
+        {
+          provider: 'codex',
+          label: 'Private alias',
+          scope: 'spark',
+          window_seconds: 18000,
+          state: 'fresh',
+          observed_at: new Date().toISOString(),
+          remaining_percent: 4,
+          method: 'min',
+          email: 'private@example.org',
+        },
+      ],
+    })
+  let worker = await mountWorker(main, { host })
+  const get = async () => (await worker.request('quota.get')) as Snapshot
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  try {
+    await worker.request('quota.connect', { url, key: 'synthetic' })
+    await settle()
+    const first = await get()
+    assert.equal(host.callsOf('notifications.show').length, 0)
+    await worker.request('quota.settings', {
+      revision: first.revision,
+      settings: {
+        ...first.settings,
+        group: 'account',
+        notify: true,
+        used: true,
+        account: 'Private alias',
+      },
+    })
+    await worker.request('quota.refresh')
+    await settle()
+    const calls = host.callsOf('notifications.show')
+    assert.equal(calls.length, 1)
+    assert.ok(!JSON.stringify(calls).includes('Private alias'))
+    assert.deepEqual(host.data().storage, {})
+    await worker.deactivate()
+    worker = await mountWorker(main, { host })
+    await settle()
+    const restored = await get()
+    assert.equal(restored.settings.used, true)
+    assert.equal(restored.settings.group, 'account')
+    assert.equal(host.callsOf('notifications.show').length, 1)
+    mode = 'aggregate'
+    await worker.request('quota.refresh')
+    await settle()
+    const changed = await get()
+    assert.equal(changed.settings.notify, false)
+    assert.equal(changed.settings.account, '')
+    assert.ok(!JSON.stringify(changed).includes('Private alias'))
+    assert.ok(!JSON.stringify(host.data().secrets).includes('Private alias'))
+    await worker.request('quota.disconnect')
+    assert.deepEqual(host.data().secrets, {})
+  } finally {
+    await worker.deactivate()
+    globalThis.fetch = original
+  }
+})

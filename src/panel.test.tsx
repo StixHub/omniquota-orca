@@ -62,16 +62,18 @@ test('multiple percentages retain server order and mark stale readings', () => {
   assert.equal(status([a, b, row]).text, '80% · 20% left +1')
   assert.equal(status([c, b]).text, '35% stale · 20% left')
   assert.equal(status([a, b, c]).text, '80% · 20% left +1 (incl. stale)')
-  assert.ok(status([a, b, c]).tooltip.includes('Gamma main · Unknown window 35% left (stale)'))
+  assert.ok(status([a, b, c]).tooltip.includes('Gamma Main · Unknown window 35% left (stale)'))
 })
 
 test('dashboard groups accounts, accepts selections and ignores older snapshots after denial', async () => {
   let selected = ''
+  let group = ''
   const host = mockHost({
     requests: {
       'quota.get': ready,
       'quota.settings': ({ settings }) => {
         selected = settings.account
+        group = settings.group
         return true
       },
     },
@@ -81,11 +83,21 @@ test('dashboard groups accounts, accepts selections and ignores older snapshots 
     assert.ok(view.find({ text: 'Alpha' }))
     assert.ok(view.find({ text: '0%' }))
     assert.ok(view.find({ text: '70%' }))
+    await view.press({ text: 'Filters' })
     await view.select({ label: 'Account' }, '_Beta')
     assert.equal(selected, 'Beta')
     await view.press({ text: 'Group by account' })
+    assert.equal(group, 'account')
+    await view.post('quota.changed', {
+      ...ready,
+      revision: 2,
+      settings: { ...defaults, group: 'account' },
+    })
     assert.ok(view.find({ text: 'Group by window' }))
-    await view.post('quota.changed', { ...ready, state: 'denied', data: null, revision: 2 })
+    await view.press({ label: 'Display and alerts' })
+    await view.toggle({ label: 'Low-quota alerts' })
+    await view.slide({ label: 'Warning (%)' }, 30)
+    await view.post('quota.changed', { ...ready, state: 'denied', data: null, revision: 3 })
     await view.post('quota.changed', ready)
     assert.equal(view.find({ text: '70%' }), null)
     await view.type({ label: 'Quota key' }, 'synthetic')

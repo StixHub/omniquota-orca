@@ -4,7 +4,7 @@ export type Item = {
   window_seconds: number
   remaining_percent: number | null
   state: 'fresh' | 'stale' | 'unavailable'
-  method?: 'mean'
+  method?: 'mean' | 'weighted' | 'min' | 'max'
   observed_at?: string
   reset_at?: string
   label?: string
@@ -87,17 +87,22 @@ export function parseQuota(data: unknown): QuotaResponse {
             remaining_percent >= 0 &&
             remaining_percent <= 100,
     )
-    check(result.mode === 'aggregate' ? method === 'mean' : label)
+    check(
+      result.mode === 'aggregate'
+        ? method && ['mean', 'weighted', 'min', 'max'].includes(method)
+        : label?.trim(),
+    )
     // Keep only v1 display fields, even when talking to a newer server.
     const row: Item = { provider, scope, window_seconds, remaining_percent, state }
     if (observed_at) row.observed_at = observed_at
     if (reset_at) row.reset_at = reset_at
-    if (result.mode === 'aggregate') row.method = 'mean'
+    if (result.mode === 'aggregate') row.method = method
     else {
       row.label = label
-      if (plan) row.plan = plan
-      if (status) row.status = status
+      if (plan && result.mode !== 'anonymous') row.plan = plan
+
       if (result.mode === 'detailed') {
+        if (status === state) row.status = status
         if (name) row.name = name
         if (email) row.email = email
       }
