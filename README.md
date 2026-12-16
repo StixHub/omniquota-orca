@@ -1,66 +1,62 @@
 # OmniQuota for Orca
 
-A sidebar and desktop status item for the OmniQuota v1 API. See subscription
-quota across providers, accounts and time windows without opening a management
-console. The plugin cannot manage accounts or expand a server profile.
+![OmniQuota for Orca · See what’s left as you work](docs/assets/cover.png)
 
-## Connect
+Check subscription limits in Orca’s right sidebar and status bar. Filter by provider, account or window, then hover over the status item to see when each value was measured. Your self-hosted OmniQuota server controls which details you can see.
 
-Use Orca Desktop 1.4.248 or later. To try a trusted checkout, use Orca's local
-plugin folder workflow and select the directory containing `orca-plugin.json`.
-Review the trusted worker grant first. The Node worker runs with your OS user's
-access. Its only requested Orca capability is `secrets:own`.
+[Local installation](#install-from-a-local-folder) · [Try the demo](#try-the-demo) · [Usage guide](docs/usage.md) · [Troubleshooting](#troubleshooting)
 
-1. Open **OmniQuota** in the sidebar. Enter the server base URL, for example
-   `https://quota.example.org`. A path prefix is allowed. Omit `/v1/quota`.
-2. Enter a separate, quota-only profile key from the server operator and press
-   **Connect**. Never enter a provider credential or management token.
-3. Choose a provider, window and account to narrow the panel and status bar.
-   **Show used** displays 100 minus the remaining percentage. **Details** reveals
-   optional name, email and plan fields when available. Group by window or account.
-   Filters are shared by open panels for the worker session and reset on reconnect.
-4. Use **Connection settings** to replace the connection or **Forget** to delete
-   it. Editing the URL clears the key input. Until you press Connect the current
-   connection stays active.
+## Install from a local folder
 
-The worker stores the URL and its key together in an encrypted Orca secret.
-The saved key never returns to the panel. Reads use GET with Bearer authentication,
-a 10-second timeout, no redirects and no response cache. HTTPS is required
-except for local tests on localhost, 127.0.0.0/8 or [::1]. Do not put credentials
-in a URL. Polling runs every minute while enabled, including when the sidebar is
-closed. Refresh requests do not overlap. On 401 or 403 the worker drops readings,
-filters and credentials and stops polling until reconnected. Other errors clear
-readings and retry next minute.
-
-## Reading the numbers
-
-- `80% · 20% left +1` shows the first two matching rows in server order and one
-  more row. Hover for the provider, account or mean, scope and window breakdown.
-  Multiple percentages are never added. Select one row for a single status.
-- **Mean** is the server's arithmetic mean across permitted accounts for one
-  provider, scope and duration. **Earliest reset** applies to one contributing
-  window. Individual profiles use server-provided anonymous labels or aliases.
-- **0% left** means exhausted. **N/A** means unavailable or awaiting a new
-  measurement after reset. Zero seconds means an unknown window. A **stale**
-  individual reading remains visible until its known reset. Times use the local
-  timezone and the observation timestamp from the server.
-
-## Local development
-
-Use Node 24+ and the Orca CLI on PATH. No bundled libraries or build artifacts
-are required. The build script generates SDK declarations in ignored `.orca/`
-and runs TypeScript 5.9.3 via npx. Orca transpiles the sources at load time.
+Use **Orca Desktop 1.4.248 or later** with the Orca CLI on your path. Open a workspace. From the trusted plugin checkout containing [orca-plugin.json](orca-plugin.json), review the manifest and requested access.
 
 ```sh
-npm test
-npm run verify
+orca plugin inspect .
+orca plugin install .
 ```
 
-The first command runs standalone client and status tests using synthetic data
-and loopback HTTP. It is also the portable CI job. The second runs those checks,
-type checking, and Orca validate, test, check and inspect without installing
-or enabling the plugin. Orca tests use a mock host. Check scenarios use no
-credentials or external servers. A desktop visual check and live profile
-acceptance remain separate manual release checks.
+Orca asks for approval before running code. Review the folder, version, capabilities and fingerprint, then run the exact approval command Orca prints if you trust this checkout. Repeat the review if the files change. Open **OmniQuota** in the right sidebar.
+
+This is a trusted Node worker with your OS user’s access. It requests `secrets:own` for the saved connection and `notifications:show` for optional alerts. Orca loads the TypeScript sources directly. No npm install or separate build is needed for use.
+
+## Try the demo
+
+In the **OmniQuota server** checkout with Go 1.27.5, run `go run ./examples/quickstart`. Leave it running while you try the panel. It generates synthetic readings on loopback without a provider account or a management console.
+
+1. Enter **Server URL** `http://127.0.0.1:28417` and **Quota key** `demo-only-aggregate-key`. Choose **Connect**.
+2. Look for **50% left** in the weekly Codex window. Open connection settings and reconnect with `demo-only-aliases-key` to see **Blue at 80%** and **Red at 20%**.
+3. Open **Filters**, select **Blue** under **Account**, then open **Display and alerts** and turn on **Show used**. The same reading now shows **20% used**. Clear the filter to compare both accounts.
+4. Choose **Forget** to remove the demo connection. Stop the server with **Ctrl+C**.
+
+For a real connection, ask the operator for an HTTPS base URL and a dedicated quota key. A path prefix is fine. Leave off `/v1/quota` and keep credentials out of the URL. The worker stores the URL and key together in Orca Secrets. Never enter a management token or provider credential.
+
+## Reading the sidebar
+
+| Server or feature | What to expect |
+| --- | --- |
+| OmniQuota v1 | Bearer-authenticated `GET /v1/quota`. The plugin connects to one server at a time. |
+| CPAMP v1.14.12 via OmniQuota | Codex snapshots. The plugin does not query CPAMP directly. |
+| CLIProxyAPI via OmniQuota | Codex, Claude, Gemini and Antigravity where supported by the source and profile. |
+| Aggregate profile | Mean, weighted mean, minimum or maximum per compatible window. Earliest reset may affect a single account. |
+| Anonymous, aliases or detailed profile | Individual readings with server-issued labels. Optional details appear only when disclosed. |
+| Status bar | Up to two matching values plus a count of additional rows. Hover for the breakdown. |
+
+**0% left** is exhausted. **N/A** means no usable measurement, including a known reset that has passed. A **stale** percentage is an older individual reading. Refreshing the panel asks the server for its latest snapshot. The upstream measurement may still be old.
+
+Filters narrow what you see. They cannot change server permissions. Treat labels, tooltips and any visible personal details as private when sharing your screen. See the [usage guide](docs/usage.md) for display preferences and alerts.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| No sidebar entry | Open a desktop workspace, check that plugins are on and use `orca plugin list` to verify approval and status. |
+| Cannot connect | Use the base URL on the worker’s machine. HTTP is allowed only on loopback. Check the certificate and use the final URL without redirects. |
+| Access denied | Verify the profile assignment and reconnect with a valid key. A 401 or 403 stops polling and clears the connection. |
+| A row is missing | Clear the filters, check the selected profile and ask the operator about source support and measurement age. |
+| Values do not add up | Windows and accounts are separate. A percentage is a share of one limit, not a balance you can sum across rows. |
+
+## Development
+
+With Node 24 or later, run `npm test` for the portable synthetic tests used on Linux, macOS and Windows. With the Orca CLI available, `npm run verify` also generates local SDK declarations, type-checks the code and runs Orca’s validation, mock-host tests, panel check and inspection. Run these commands only on code you trust. Desktop rendering and live provider acceptance require separate checks.
 
 [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

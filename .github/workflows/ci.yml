@@ -1,13 +1,24 @@
 name: Client checks
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+
 jobs:
-  contract:
-    runs-on: ubuntu-latest
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm test
+      - name: Check the manifest and run portable tests
+        run: |
+          node -e "JSON.parse(require('node:fs').readFileSync('orca-plugin.json', 'utf8'))"
+          npm test
