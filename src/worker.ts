@@ -28,13 +28,10 @@ export default async function activate(orca: OrcaWorkerApi) {
 
   type Preferences = { mode: string; settings: Settings; low: string[] }
   let saved: Preferences | undefined
+  const pending = new Map<string, { batch: symbol; entry: string }>()
+  const windowKey = (entry: string) => entry.slice(entry.indexOf('|') + 1)
 
-  function apply(data: QuotaResponse, input?: Settings) {
-    const prior = saved?.mode === data.mode ? saved : undefined
-    const settings = reconcile(data, input ?? prior?.settings ?? defaults)
-    const { count, ids } = alerts(data, settings, prior?.low ?? [])
-    const next = { mode: data.mode, settings, low: ids }
-    publish({ data, settings, state: 'ready', message: '' })
+  function persist(next: Preferences) {
     const id = generation
     if (JSON.stringify(next) !== JSON.stringify(saved)) {
       saved = next
@@ -48,7 +45,32 @@ export default async function activate(orca: OrcaWorkerApi) {
             publish({ message: 'Could not save preferences. Changes may be lost on restart.' })
         })
     }
+  }
+
+  function apply(data: QuotaResponse, input?: Settings) {
+    const prior = saved?.mode === data.mode ? saved : undefined
+    if (!prior) pending.clear()
+    const settings = reconcile(data, input ?? prior?.settings ?? defaults)
+    const { ids, due } = alerts(data, settings, prior?.low ?? [])
+    const batch = Symbol()
+    let count = 0
+    // Keep in-flight windows out of durable history until the desktop confirms delivery.
+    for (const k of pending.keys()) if (!due.has(k)) pending.delete(k)
+    const low = ids.filter((entry) => {
+      const k = windowKey(entry)
+      if (!due.has(k)) return true
+      const current = pending.get(k)
+      if (current) current.entry = entry
+      else {
+        pending.set(k, { batch, entry })
+        count++
+      }
+      return false
+    })
+    publish({ data, settings, state: 'ready', message: '' })
+    persist({ mode: data.mode, settings, low })
     if (count) {
+      const id = generation
       // Keep profile metadata and quota values off the lock screen.
       void orca.host
         .call('notifications.show', {
@@ -58,11 +80,18 @@ export default async function activate(orca: OrcaWorkerApi) {
               ? 'One window is running low. Open OmniQuota for details.'
               : count + ' windows are running low. Open OmniQuota for details.',
         })
+        .catch(() => ({ delivered: false }))
         .then(({ delivered }) => {
-          if (!delivered) throw Error()
-        })
-        .catch(() => {
-          if (id === generation && saved?.settings.notify && key)
+          if (stopped || id !== generation || !saved?.settings.notify || !key) return
+          const entries: string[] = []
+          for (const [k, item] of pending) {
+            if (item.batch !== batch) continue
+            entries.push(item.entry)
+            pending.delete(k)
+          }
+          if (!entries.length) return
+          if (delivered) persist({ ...saved, low: [...saved.low, ...entries] })
+          else
             publish({
               message: 'Could not deliver a quota alert. Check desktop notification permissions.',
             })
@@ -122,6 +151,7 @@ export default async function activate(orca: OrcaWorkerApi) {
       if (stopped || request !== active) return false
       if (error instanceof QuotaError && [401, 403].includes(error.status)) {
         key = ''
+        pending.clear()
         saved = undefined
         publish({
           data: null,
@@ -156,6 +186,7 @@ export default async function activate(orca: OrcaWorkerApi) {
 
   // Replace both fields in one encrypted record. Never pair a stored key with a panel URL.
   async function replace(url: string, nextKey: string) {
+    pending.clear()
     const previousUrl = snapshot.url
     saved = undefined
     const id = ++generation

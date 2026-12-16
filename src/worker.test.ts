@@ -2,6 +2,47 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
 import type { Snapshot } from './protocol'
 
+test('only delivered alerts stay quiet across refresh and restart', async () => {
+  const original = globalThis.fetch
+  let allowed = false
+  const host = mockHost({ results: { 'notifications.show': () => ({ delivered: allowed }) } })
+  globalThis.fetch = async () => Response.json({
+    version: 1, mode: 'aliases',
+    items: [{ provider: 'codex', scope: 'main', label: 'Blue', window_seconds: 604800,
+      remaining_percent: 4, state: 'fresh', observed_at: new Date().toISOString() }],
+  })
+  let worker = await mountWorker(main, { host })
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+  const get = async () => (await worker.request('quota.get')) as Snapshot
+  try {
+    await worker.request('quota.connect', { url: 'https://quota.example', key: 'demo' })
+    await settle()
+    const first = await get()
+    await worker.request('quota.settings', {
+      revision: first.revision, settings: { ...first.settings, notify: true },
+    })
+    await settle()
+    assert.ok((await get()).message.includes('Could not deliver'))
+    await worker.request('quota.refresh')
+    await settle()
+    assert.equal(host.callsOf('notifications.show').length, 2)
+    await worker.deactivate()
+    allowed = true
+    worker = await mountWorker(main, { host })
+    await settle()
+    assert.equal(host.callsOf('notifications.show').length, 3)
+    assert.equal((await get()).message, '')
+    await worker.request('quota.refresh')
+    await worker.deactivate()
+    worker = await mountWorker(main, { host })
+    await settle()
+    assert.equal(host.callsOf('notifications.show').length, 3)
+  } finally {
+    await worker.deactivate()
+    globalThis.fetch = original
+  }
+})
+
 test('URL change aborts old request, drops its late response and never reuses a key', async () => {
   const saved = globalThis.fetch
   const host = mockHost()

@@ -209,7 +209,7 @@ export function alerts(data: QuotaResponse, s: Settings, previous: string[], now
     if (split > 0 && (!reset || reset > now)) active.set(entry.slice(split + 1), reset)
   }
   const next = new Map<string, number>()
-  let count = 0
+  const due = new Set<string>()
   const visible = new Set(selected(data, s))
   for (const row of data.items) {
     if (!s.notify) break
@@ -220,8 +220,9 @@ export function alerts(data: QuotaResponse, s: Settings, previous: string[], now
     } else if (v.value <= s.warning && !next.has(id)) {
       if (active.has(id) || visible.has(row))
         next.set(id, row.reset_at ? Date.parse(row.reset_at) : (active.get(id) ?? 0))
-      if (!active.has(id) && visible.has(row)) count++
+      if (!active.has(id) && visible.has(row)) due.add(id)
     }
   }
-  return { count, ids: Array.from(next, ([id, reset]) => reset + '|' + id) }
+  const ids = Array.from(next, ([id, reset]) => reset + '|' + id)
+  return { count: due.size, ids, due }
 }

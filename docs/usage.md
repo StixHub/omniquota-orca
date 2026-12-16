@@ -92,7 +92,9 @@ enable alerts. Several newly low windows share one notification. It contains
 no account names, server address or percentages. Alerts work while the panel
 is closed. The operating system may also require notification permission.
 
-A continuously low window stays quiet across polls and restarts. A fresh
+After Orca confirms delivery, a continuously low window stays quiet across
+polls and restarts. If delivery fails, the next fresh reading retries the
+alert while that window is still low and selected. A fresh
 recovery above warning or a new reset cycle can trigger another alert.
 Stale, unavailable and expired readings never trigger alerts. Turning alerts
 off clears their history.
