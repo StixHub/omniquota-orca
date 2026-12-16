@@ -2,7 +2,7 @@
 
 ![OmniQuota for Orca · See what’s left as you work](docs/assets/cover.gif)
 
-Check subscription limits in Orca’s right sidebar and status bar. Filter by provider, account or window, then hover over the status item to see when each value was measured. Your self-hosted OmniQuota server controls which details you can see.
+Check subscription limits in Orca’s right sidebar and status bar. Filter by provider, account or window, then hover over the status item to see when each value was measured. Your self-hosted [OmniQuota server](https://github.com/StixHub/omniquota) controls which details you can see.
 
 [Local installation](#install-from-a-local-folder) · [Try the demo](#try-the-demo) · [Usage guide](docs/usage.md) · [Troubleshooting](#troubleshooting)
 
@@ -67,6 +67,6 @@ Filters narrow what you see. They cannot change server permissions. Treat labels
 
 ## Development
 
-With Node 24 or later, run `npm test` for the portable synthetic tests used on Linux, macOS and Windows. With the Orca CLI available, `npm run verify` also generates local SDK declarations, type-checks the code and runs Orca’s validation, mock-host tests, panel check and inspection. Run these commands only on code you trust. Desktop rendering and live provider acceptance require separate checks.
+With Node 24 or later, run `npm test` for the portable synthetic tests used on Linux, macOS and Windows. With the Orca CLI available, `npm run verify` also generates local SDK declarations, type-checks the code and runs Orca’s validation, mock-host tests, panel check and inspection. Run these commands only on code you trust.
 
-[MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
