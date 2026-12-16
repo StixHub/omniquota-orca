@@ -206,22 +206,29 @@ export function alerts(data: QuotaResponse, s: Settings, previous: string[], now
   for (const entry of previous) {
     const split = entry.indexOf('|')
     const reset = Number(entry.slice(0, split))
-    if (split > 0 && (!reset || reset > now)) active.set(entry.slice(split + 1), reset)
+    if (split > 0 && Number.isFinite(reset) && (!reset || Math.abs(reset) > now)) active.set(entry.slice(split + 1), reset)
   }
   const next = new Map<string, number>()
   const due = new Set<string>()
+  const missing = new Map(active)
   const visible = new Set(selected(data, s))
   for (const row of data.items) {
     if (!s.notify) break
     const id = JSON.stringify([row.provider, row.label, row.method, windowId(row)])
+    missing.delete(id)
     const v = reading(row, false, now, s)
     if (v.stale || v.value === null) {
       if (active.has(id)) next.set(id, active.get(id)!)
     } else if (v.value <= s.warning && !next.has(id)) {
       if (active.has(id) || visible.has(row))
-        next.set(id, row.reset_at ? Date.parse(row.reset_at) : (active.get(id) ?? 0))
+        next.set(id, row.reset_at ? Date.parse(row.reset_at) : Math.max(0, active.get(id) ?? 0))
       if (!active.has(id) && visible.has(row)) due.add(id)
     }
+  }
+  // Positive timestamps are provider resets. Negative ones expire orphaned
+  // entries after a day without turning the deadline into a provider reset.
+  if (s.notify) {
+    for (const [id, reset] of missing) next.set(id, reset || -(now + 86_400_000))
   }
   const ids = Array.from(next, ([id, reset]) => reset + '|' + id)
   return { count: due.size, ids, due }

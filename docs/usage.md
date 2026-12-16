@@ -112,3 +112,8 @@ Requests time out after ten seconds and do not overlap.
   certificate and server health if errors persist.
 - If Orca cannot save secrets, check the OS key store before reconnecting.
   If removal fails, use **Forget** again when the key store is available.
+
+If an entire window disappears, its confirmed alert stays in memory across
+polls and restarts until the known reset. Without a reset time, the plugin
+keeps the record for up to 24 hours after the window disappears. A fresh
+reading above the warning threshold clears it sooner.

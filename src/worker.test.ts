@@ -5,10 +5,11 @@ import type { Snapshot } from './protocol'
 test('only delivered alerts stay quiet across refresh and restart', async () => {
   const original = globalThis.fetch
   let allowed = false
+  let absent = false
   const host = mockHost({ results: { 'notifications.show': () => ({ delivered: allowed }) } })
   globalThis.fetch = async () => Response.json({
     version: 1, mode: 'aliases',
-    items: [{ provider: 'codex', scope: 'main', label: 'Blue', window_seconds: 604800,
+    items: absent ? [] : [{ provider: 'codex', scope: 'main', label: 'Blue', window_seconds: 604800,
       remaining_percent: 4, state: 'fresh', observed_at: new Date().toISOString() }],
   })
   let worker = await mountWorker(main, { host })
@@ -32,8 +33,10 @@ test('only delivered alerts stay quiet across refresh and restart', async () => 
     await settle()
     assert.equal(host.callsOf('notifications.show').length, 3)
     assert.equal((await get()).message, '')
+    absent = true
     await worker.request('quota.refresh')
     await worker.deactivate()
+    absent = false
     worker = await mountWorker(main, { host })
     await settle()
     assert.equal(host.callsOf('notifications.show').length, 3)

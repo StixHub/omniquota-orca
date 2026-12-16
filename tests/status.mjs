@@ -128,3 +128,23 @@ test('reset estimates may move or disappear without triggering duplicate alerts'
   assert.equal(alerts(later, s, quiet.ids, now + 10000).count, 1)
   assert.equal(reading({ ...sample, remaining_percent: 0.001 }, false, now).text, '<0.01%')
 })
+
+test('a missing window or unknown placeholder does not rearm a delivered alert', () => {
+  const s = { ...defaults, notify: true }
+  const now = Date.parse(sample.observed_at)
+  const low = snapshot('aliases', { ...sample, remaining_percent: 4 })
+  const gap = snapshot('aliases', {
+    ...sample, scope: 'main', window_seconds: 0, state: 'unavailable', remaining_percent: null,
+  })
+  const first = alerts(low, s, [], now)
+  const missing = alerts(gap, s, first.ids, now + 60000)
+  const empty = alerts({ ...gap, items: [] }, s, missing.ids, now + 120000)
+  assert.equal(alerts(low, s, empty.ids, now + 180000).count, 0)
+  assert.equal(alerts(low, s, empty.ids, now + 90000000).count, 1)
+  assert.deepEqual(alerts(gap, defaults, first.ids, now).ids, [])
+  const reset = new Date(now + 600000).toISOString()
+  const timed = alerts(snapshot('aliases', { ...sample, reset_at: reset }), s, [], now)
+  const hidden = alerts(gap, s, timed.ids, now + 60000)
+  assert.equal(alerts(low, s, hidden.ids, now + 120000).count, 0)
+  assert.equal(alerts(low, s, hidden.ids, now + 600000).count, 1)
+})
