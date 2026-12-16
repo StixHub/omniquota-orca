@@ -2,9 +2,9 @@
 
 ![OmniQuota for Orca · See what’s left as you work](docs/assets/cover.gif)
 
-Check subscription limits in Orca’s right sidebar and status bar. Filter by provider, account or window, then hover over the status item to see when each value was measured. Your self-hosted [OmniQuota server](https://github.com/StixHub/omniquota) controls which details you can see.
+See how much quota is left on the subscriptions behind CLIProxyAPI, right in Orca’s sidebar and status bar. Filter by provider, account or window, then hover over the status item to see when each value was measured. Your self-hosted [OmniQuota server](https://github.com/StixHub/omniquota) controls which details you can see.
 
-[Local installation](#install-from-a-local-folder) · [Try the demo](#try-the-demo) · [Usage guide](docs/usage.md) · [Troubleshooting](#troubleshooting)
+[Local installation](#install-from-a-local-folder) · [Connect](#connect-to-omniquota) · [Usage guide](docs/usage.md) · [Troubleshooting](#troubleshooting)
 
 ## Install from a local folder
 
@@ -19,18 +19,17 @@ Orca asks for approval before running code. Review the folder, version, capabili
 
 This is a trusted Node worker with your OS user’s access. It requests `secrets:own` for the saved connection and `notifications:show` for optional alerts. Orca loads the TypeScript sources directly. No npm install or separate build is needed for use.
 
-## Try the demo
+## Connect to OmniQuota
 
-From the **OmniQuota server** folder, run `docker compose -f compose.demo.yaml up --build` or `go run ./examples/quickstart` with Go 1.27.5. Leave it running while you try the panel. The demo uses synthetic readings on loopback. You can try it without a provider account or a management console.
+If you use a shared CLIProxyAPI server, your operator runs OmniQuota for you.
+If you run the proxy yourself, [connect OmniQuota to CLIProxyAPI](https://github.com/StixHub/omniquota#connect-cliproxyapi) first.
 
-1. Enter **Server URL** `http://127.0.0.1:28417` and **Quota key** `demo-only-aggregate-key`. Choose **Connect**.
-2. Look for **50% left** in the weekly Codex window. Open connection settings and reconnect with `demo-only-aliases-key` to see **Blue at 80%** and **Red at 20%**.
-3. Open **Filters**, choose **Blue** under **Account**, then select **Used** above the filters. The same reading now shows **20% used**. Clear the filter to compare both accounts.
-4. Choose **Forget** to remove the demo connection. Stop the server with **Ctrl+C**.
+1. Open **OmniQuota** in the sidebar. Enter the **OmniQuota base URL** supplied by the operator. Leave off `/v1/quota`.
+2. Enter a dedicated **Quota key**, or your existing CLIProxyAPI client key if the operator enabled shared access.
+3. Choose **Connect**. Switch between **Remaining** and **Used** to see either side of the same subscription limit.
 
-For a real connection, ask the operator for an HTTPS base URL and a dedicated quota key. A path prefix is fine. Leave off `/v1/quota` and keep credentials out of the URL. The worker stores the URL and key together in Orca Secrets. Never enter a management token or provider credential.
-
-If your operator enables CLIProxyAPI client authentication, you can use your existing proxy client key for the shared aggregate view. Only do this on the OmniQuota server you trust with that key.
+Use HTTPS for remote connections. Only send a proxy client key to a server you trust with model access.
+Orca Secrets stores the URL and key together. Never enter a management key or a provider credential.
 
 ## Two ways to read the same limits
 
@@ -64,6 +63,15 @@ Filters narrow what you see. They cannot change server permissions. Treat labels
 | Access denied | Verify the profile assignment and reconnect with a valid key. A 401 or 403 stops polling and clears the connection. |
 | A row is missing | Clear the filters, check the selected profile and ask the operator about source support and measurement age. |
 | Values do not add up | Windows and accounts are separate. A percentage is a share of one limit, not a balance you can sum across rows. |
+
+## Optional local demo
+
+From the **OmniQuota server** folder, run `docker compose -f compose.demo.yaml up --build` or `go run ./examples/quickstart` with Go 1.27.5. Leave it running while you try the panel. The demo uses synthetic readings on loopback. You can try it without a provider account or a management console.
+
+1. Enter **Server URL** `http://127.0.0.1:28417` and **Quota key** `demo-only-aggregate-key`. Choose **Connect**.
+2. Look for **50% left** in the weekly Codex window. Open connection settings and reconnect with `demo-only-aliases-key` to see **Blue at 80%** and **Red at 20%**.
+3. Open **Filters**, choose **Blue** under **Account**, then select **Used** above the filters. The same reading now shows **20% used**. Clear the filter to compare both accounts.
+4. Choose **Forget** to remove the demo connection. Stop the server with **Ctrl+C**.
 
 ## Development
 
