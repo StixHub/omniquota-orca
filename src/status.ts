@@ -56,6 +56,7 @@ export const defaults: Settings = {
 }
 
 const providers = new Map([
+  ['opencode-go', 'OpenCode Go'],
   ['codex', 'Codex'],
   ['claude', 'Claude'],
   ['antigravity', 'Antigravity'],
@@ -102,6 +103,7 @@ const scopes = new Map([
   ['claude/cowork', 'Cowork'],
 ])
 export function windowTitle(item: Item) {
+  if (item.scope === 'monthly') return 'Monthly'
   if (item.scope === 'main') {
     if (item.window_seconds === 604800) return 'Weekly'
     if (item.window_seconds === 86400) return 'Daily'

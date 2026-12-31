@@ -15,7 +15,7 @@ See how much quota is left on the subscriptions behind CLIProxyAPI, right in Orc
 In **Settings → Plugins**, search for **OmniQuota** by **StixHub**. You can also install the tagged version directly with the Orca CLI.
 
 ```sh
-orca plugin install StixHub/omniquota-orca@v0.2.0
+orca plugin install StixHub/omniquota-orca@v0.3.0
 ```
 
 Review the publisher, commit and worker permissions before approving the installation.
@@ -57,7 +57,7 @@ The mockup shows sample accounts. Switch between **Remaining** and **Used** to s
 | --- | --- |
 | OmniQuota v1 | Bearer-authenticated `GET /v1/quota`. The plugin connects to one server at a time. |
 | CPAMP v1.14.12 via OmniQuota | Codex snapshots. The plugin does not query CPAMP directly. |
-| CLIProxyAPI via OmniQuota | Codex, Claude and Antigravity. |
+| CLIProxyAPI via OmniQuota | Codex, Claude, Antigravity and OpenCode Go. |
 | Aggregate profile | Mean, weighted mean, minimum or maximum per compatible window. Earliest reset may affect a single account. |
 | Anonymous, aliases or detailed profile | Individual readings with server-issued labels. Optional details appear only when disclosed. |
 | Status bar | Click a percentage to open the panel. Show the most constrained limit, a pinned window or up to four indicators on the left or right. [Customize the display](docs/usage.md#customize-the-status-bar). |

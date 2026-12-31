@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "omniquota",
   "name": "OmniQuota",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Track quota and reset times for CLIProxyAPI accounts in your Orca status bar. Requires an OmniQuota server.",
   "engines": {
     "orca": ">=1.4.300"
