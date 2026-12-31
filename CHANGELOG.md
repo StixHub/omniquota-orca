@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- Show OpenCode Go with its icon and five-hour, weekly and monthly limits.
+
 ## 0.2.0
 
 - Click a percentage to open the OmniQuota sidebar. Switch between remaining and used quota or expand the details for reset times.

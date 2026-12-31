@@ -11,7 +11,8 @@ third-party npm library is redistributed with the plugin.
 The Claude and Antigravity images in `docs/assets/providers/`
 are unmodified color PNGs from [Lobe Icons](https://github.com/lobehub/lobe-icons),
 [`@lobehub/icons-static-png` version 2.13.0](https://www.npmjs.com/package/@lobehub/icons-static-png/v/2.13.0).
-These files come from `light/<provider>-color.png`. Codex uses the transparent
+The OpenCode logo is from the same package at `light/opencode.png`.
+The other color files come from `light/<provider>-color.png`. Codex uses the transparent
 [monochrome vector](https://github.com/lobehub/lobe-icons/blob/141ca93e765a089fe445164614751e507d9b27b2/packages/static-svg/icons/codex.svg)
 rendered in indigo with its native `currentColor` property. Orca components require
 raster images. The [original SVGs](https://github.com/lobehub/lobe-icons/tree/141ca93e765a089fe445164614751e507d9b27b2/packages/static-svg/icons)

@@ -254,3 +254,21 @@ test('main windows have concise labels', () => {
   const title = window_seconds => windowTitle({scope:'main', window_seconds})
   assert.deepEqual([604800, 86400, 18000, 7200].map(title), ['Weekly','Daily','5h','2h'])
 })
+
+test('OpenCode Go supports three distinct windows alongside Codex', async () => {
+  const { providerTitle } = await import('../src/status.ts')
+  const { providerIcon } = await import('../src/icons.ts')
+  const provider = 'opencode-go'
+  assert.equal(providerTitle(provider), 'OpenCode Go')
+  assert.equal(providerIcon(provider), 'docs/assets/providers/opencode.png')
+  const { items } = parseQuota({
+    version: 1, mode: 'aggregate',
+    items: [18000, 604800, 0].map(window_seconds => ({
+      provider, scope: window_seconds ? 'main' : 'monthly', window_seconds,
+      remaining_percent: 0, state: 'fresh', method: 'mean',
+      observed_at: new Date().toISOString(),
+    })),
+  })
+  assert.deepEqual(items.map(windowTitle), ['5h', 'Weekly', 'Monthly'])
+  assert.notEqual(pinId(items[0]), pinId({ ...items[0], provider: 'codex' }))
+})
